@@ -1,0 +1,468 @@
+﻿GUNA — Game Design Document (v2)
+A sandbox life-sim built on the Hindu philosophical concept of the three gunas: Sattva, Rajas, and Tamas.
+________________
+
+
+1. Concept Overview
+Genre: Open-ended sandbox / emergent life-sim (RimWorld / Dwarf Fortress lineage, but agent-driven rather than needs-driven)
+Core premise: The player seeds and observes a world of characters, each defined by a ratio of three fundamental qualities — Sattva (clarity, harmony), Rajas (passion, action), and Tamas (inertia, heaviness). Characters react to situations according to this ratio, learn from the outcomes of their actions, build or destroy things in the world as an expression of their dominant quality, and influence each other through observation and proximity. The player is not a character or a commander — they are a witness (Purusha, in the philosophy's own terms) who can seed conditions but never directly control outcomes.
+Design pillars:
+1. React — characters respond to situations probabilistically, weighted by their guna ratio
+2. Learn — ratios drift based on the outcomes of a character's own choices
+3. Build — dominant guna determines what a character creates, maintains, or destroys in the world
+4. Observe — characters perceive and are subtly influenced by those around them; the player perceives everything and intervenes only indirectly
+What the player does: seeds events, watches trajectories, occasionally nudges — never commands.
+What the player does NOT do: issue direct orders, win/lose, follow a fixed campaign.
+Social note: the game has no gender. Family and social identity are represented entirely through house/lineage identity and the Lineage View (Section 12), not through any gendered logic anywhere in the simulation.
+________________
+
+
+2. Philosophical Grounding
+Drawn from classical Sankhya/yoga philosophy:
+* Sattva = purity, clarity, knowledge, harmony, contentment
+* Rajas = passion, activity, desire, ambition, motion
+* Tamas = inertia, heaviness, ignorance, resistance to change
+Key principles the design leans on:
+* All three gunas are present in everyone and everything at all times — no one is "pure" any one thing, only dominant in it.
+* The goal is not to eliminate Rajas and Tamas and maximize Sattva — it's to manage the interplay. Excess Sattva even creates its own attachment (to calm, to clarity) that must eventually be transcended.
+* The three gunas naturally counteract each other: Rajas can pull a Tamas-stagnant person into motion; Sattva can calm a Rajas-overheated person.
+* True mastery (per the Bhagavad Gita 14.20) is rising above all three gunas entirely — not becoming perfectly sattvic.
+* The "mango tree" parable: three people encounter the same resource and respond according to their nature — one cultivates and reinvests (Sattva), one extracts and profits (Rajas), one destroys out of envy (Tamas). This is the seed for the game's core recurring event type (see Section 5.1 and Section 8.1).
+________________
+
+
+3. Character Data Model
+Each character (NPC) is a lightweight agent with the following state:
+Character {
+  id
+  name
+  guna_ratio: { sattva: float, rajas: float, tamas: float }  // always sums to 100
+  guna_history: [ { tick, ratio_snapshot, cause } ]           // trajectory log
+  life_stage: FORMATIVE | PRIME | ELDER | DECLINE
+  elder_pull_target: SATTVA | TAMAS | null   // locked in once, at Elder-stage entry (see Section 7)
+  age / tick_of_birth
+  location
+  house_id                                    // see Section 11
+  parent_ids: [ character_id ]                // 0 (founder), 1, or 2
+  bonds: [ { character_id, bond_type, familiarity, sentiment } ]  // see Section 10
+  undertakings: [ undertaking_id ]            // active and completed
+  possessions / builds: [ world_object_id ]
+  awakened: bool
+  awakened_goal: enum | null   // e.g. SEEK_BALANCE, PURSUE_TRANSCENDENCE, SPREAD_SATTVA
+  memory_log: [ { tick, event, reaction, outcome, delta_applied } ]  // rolling buffer, for player inspection
+  alive: bool
+  memorial_tree_id: world_object_id | null    // set on death, see Section 12.3
+}
+
+
+Full visibility principle: The player can always inspect a character's exact ratio, its trajectory over time (a simple line graph across their lifespan), and a legible causal log — e.g. "Lost harvest to raid → Rajas +2, Sattva −1." Nothing about a character's inner state is hidden. Mystery in this game comes from emergent complexity, not from withheld information.
+________________
+
+
+4. The React System — Weighted Voice Competition
+When a character encounters a situation requiring a decision, the game evaluates three candidate responses — one generated from each guna's "voice":
+Voice
+	Tendency
+	Sattva
+	patience, sharing, mediation, cultivation, teaching
+	Rajas
+	initiative, negotiation, competition, seizing, persuasion
+	Tamas
+	avoidance, withdrawal, defense of status quo, stubborn refusal
+	Selection mechanic: each voice's weight equals the character's current percentage in that guna, modified by situational context (e.g. a resource-scarcity event boosts the salience of Rajas and Tamas responses regardless of ratio). A weighted random roll picks the response actually taken.
+This keeps characters legible (a 70% Rajas character usually acts rajasic) while avoiding deterministic, robotic behavior (they still occasionally surprise you).
+________________
+
+
+5. Situation Vocabulary
+The React system needs a concrete library of situation types to operate on. Every situation type must expose three genuinely distinct, plausible responses — one per guna — or it isn't a good fit for this system; that requirement doubles as a useful design filter when adding new content later.
+Common schema:
+SituationType {
+  id
+  trigger_condition: fn(world_state, character) -> bool
+  responses: {
+    sattva: { description, effects_fn },
+    rajas:  { description, effects_fn },
+    tamas:  { description, effects_fn }
+  }
+  resolution_fn: (chosen_response, participants, world_state) -> outcome   // outcome includes a severity_score, 0-1
+  drift_fn: (outcome, character) -> guna_delta        // includes situation-specific failure redistribution, see Section 6.3
+}
+
+
+5.1 Resource Discovery (the "mango tree" event)
+A character finds an unclaimed or under-used resource (food, land, tool, knowledge).
+Guna
+	Response
+	Immediate effect
+	Sattva
+	Harvest sustainably, share or replant
+	Resource regenerates slowly; nearby relationships improve
+	Rajas
+	Extract maximum value now
+	Large immediate gain; resource depletes faster
+	Tamas
+	Ignore, hoard untouched, or destroy out of envy if a rival already benefited
+	No gain, or resource lost entirely; no effort expended either
+	5.2 Conflict / Confrontation
+Two characters want the same thing, or one has wronged another.
+Guna
+	Response
+	Immediate effect
+	Sattva
+	Mediate, de-escalate, offer compromise
+	Slow resolution; strengthens relationship if accepted, exploitable by a high-Rajas counterpart
+	Rajas
+	Confront directly, compete, assert dominance
+	Fast resolution; winner gains, loser's sentiment drops sharply
+	Tamas
+	Avoid, withdraw, or stubbornly refuse to engage
+	Conflict lingers unresolved; relationship stagnates rather than breaks
+	Needs a simple contest function when both parties choose active responses (e.g. compare an assertiveness value derived from Rajas% plus randomness). Sattva-vs-Sattva resolves peacefully; Tamas-vs-Tamas often produces a stalemate.
+5.3 Scarcity / Crisis
+Famine, resource shortage, or environmental disaster affecting a group. Settlement-wide by nature — not individually assigned (see Section 5.7).
+Guna
+	Response
+	Immediate effect
+	Sattva
+	Ration and share fairly across the group
+	Slower individual recovery, but group-wide resilience and trust rise
+	Rajas
+	Compete for remaining resources, secure personal supply
+	Fast personal recovery, but group cohesion drops, risk of triggering Conflict events
+	Tamas
+	Give up, do nothing, wait it out
+	Passive survival or decline depending on severity; no social cost
+	5.4 Social Request
+A character asks another for help, a favor, or a gift.
+Guna
+	Response
+	Immediate effect
+	Sattva
+	Help without expecting return
+	Requester relationship strongly improves; small cost to self
+	Rajas
+	Help, but expect something in return
+	Transactional bond formed; relationship improves conditionally
+	Tamas
+	Refuse or ignore
+	Requester relationship drops; no cost to self
+	Repeated successful Social Requests are the mechanism that raises familiarity/sentiment toward Companion, Mentorship, and Pair Bond thresholds (Section 10).
+5.5 Stranger / Newcomer Arrival
+An unfamiliar character enters a settlement or crosses paths with an established one.
+Guna
+	Response
+	Immediate effect
+	Sattva
+	Welcome, offer hospitality
+	Newcomer integrates faster; contagion nudge toward host's guna
+	Rajas
+	Size them up as competition or opportunity — trade, recruit, or challenge
+	Fast transactional relationship, could go either way
+	Tamas
+	Distrust, exclude, ignore
+	Newcomer stays isolated or leaves; settlement loses potential contagion/diversity benefit
+	5.6 Undertaking / Labor
+A character commits sustained effort toward creating something — a home, workshop, role, or skill. Self-initiated rather than externally triggered, and resolves over multiple ticks rather than instantly.
+Guna
+	Response
+	Immediate effect
+	Sattva
+	Build something communal or long-term (school, shrine, well, apprenticeship of others)
+	Slow to complete; benefits others once done; low personal short-term gain
+	Rajas
+	Build something competitive/profitable (market stall, forge, personal estate, career for status)
+	Faster completion; high personal gain; may provoke rivalry or draw Conflict events from others eyeing the same niche
+	Tamas
+	Maintain/repair an existing thing rather than start new, or abandon the undertaking partway
+	Little new created, but existing structures endure; abandonment risks total loss of effort invested
+	Extended schema:
+Undertaking {
+  initiator: character_id
+  co_initiator: character_id | null    // set when a Pair Bond jointly pursues an Undertaking
+  guna_flavor: sattva | rajas | tamas
+  undertaking_type: PROJECT | ROLE      // PROJECT has a completion state (a house);
+                                        // ROLE is ongoing with no fixed end (a trade, a vocation)
+  progress: 0 -> completion_threshold    // PROJECT only
+  ticks_invested: int
+  per_tick_contribution: fn(character_ratio, world_state) -> progress_delta
+  interruption_risk: fn(character_ratio, world_state) -> bool
+  result_object: world_object (school, market, home, etc.)
+}
+
+
+* Sattva undertakings: slow per-tick contribution, very low interruption risk; result often has an ongoing effect on others (a school passively nudges nearby children's ratios; a well slowly regenerates a resource node).
+* Rajas undertakings: fast per-tick contribution, moderate interruption risk (burnout); result tends to be extractive or competitive.
+* Tamas "undertakings": either quiet maintenance (near-zero progress needed, near-zero interruption risk) or an abandoned build left to decay — ties into the Build system's decay rules (Section 8).
+* Jobs/roles: modeled as undertaking_type: ROLE — an ongoing Sattva- or Rajas-flavored commitment with no fixed completion, contributing small continuous effects and drift for as long as it's held.
+* Drift weight: see Section 6.2 (Undertaking multiplier formula).
+5.7 Situation Frequency & Assignment
+Frequency scales with settlement population, not a fixed per-character rate:
+situations_per_tick_block = base_rate × population ^ scaling_exponent   // scaling_exponent ≈ 0.7
+
+
+An exponent below 1 means total situation volume grows with population, while any individual character's personal chance of being the one who encounters a given situation shrinks somewhat as the settlement grows — avoiding both event-starvation in small settlements and event-overload in large ones. This also determines the relative balance between self-driven Learn drift and continuous contagion/pull sources (Section 9): smaller settlements naturally lean more on ambient culture to shape individuals, larger ones lean more on each character's own accumulated situations.
+Assignment uses simple, single-sort rules on data the model already tracks — no new state required:
+Situation
+	Assignment rule
+	Conflict
+	The two settlers with the lowest current sentiment toward each other
+	Social Request
+	The two settlers with the highest current sentiment who haven't yet crossed the Companion/Pair threshold
+	Resource Discovery
+	Assigned to an eligible settler not currently mid-Undertaking
+	Stranger Arrival
+	Assigned to the settler with the highest total familiarity across existing bonds (the most socially central character)
+	Scarcity / Crisis
+	Not individually assigned — settlement-wide
+	Undertaking
+	Not externally assigned — self-initiated
+	________________
+
+
+6. The Learn System — Ratio Drift from Outcomes
+After a reaction resolves, its outcome feeds back into the character's ratio. This is a lightweight, fully legible reinforcement-style update — every delta should be traceable in the character's causal log (Section 3).
+6.1 Base Delta
+Base delta = ±1.5% per one-shot situation (Sections 5.1–5.5). This produces roughly a 7-event same-direction streak to shift a ratio by a "meaningful" ~10 points — slow enough to read as identity rather than mood swings, fast enough that sustained patterns visibly shape a character over their lifetime.
+6.2 Undertaking Multiplier (Duration × Alignment hybrid)
+Undertakings (Section 5.6) carry more identity weight than one-shot situations, scaled by both how long they took and how much they went against the character's existing nature:
+raw_delta = base_delta × min(ticks_invested, cap_ticks) × duration_factor
+
+
+gap = 100 − character's_current_%_in(undertaking's_flavor_guna)
+
+
+alignment_factor = 1.0                       if gap <= 0   (confirming existing nature)
+alignment_factor = 1 + min(gap / 100, 0.5)   if gap > 0    (against the grain, capped at 1.5x)
+
+
+final_delta = min(raw_delta × alignment_factor, max_delta_cap)   // max_delta_cap ≈ 6% (~4x base)
+
+
+A character already dominant in an Undertaking's flavor guna gets a solid but unsurprising delta on completion. A character whose Undertaking runs strongly against their current dominant nature gets a meaningfully bigger shift, capped so no single Undertaking can ever single-handedly overwrite a character. Abandoned Undertakings apply a partial version of this same formula, proportional to ticks invested before abandonment, rather than zero — real effort was still spent even if the outcome failed.
+6.3 Situation-Defined Redistribution (failure handling)
+When a chosen response fails, the lost weight is redistributed according to a small fixed table defined per situation type (not an even 50/50 split, and not computed from an assumed "correct answer" — see rationale below). Example tables:
+* Sattva fails in a Social Request (generosity exploited) → redistributes mostly toward Rajas, a little toward Tamas
+* Sattva fails in a Conflict (mediation ignored) → redistributes mostly toward Rajas, negligible Tamas
+* Rajas fails in a Conflict (lost a direct confrontation) → redistributes toward Tamas more than Sattva
+* Tamas fails in a Scarcity crisis (passive waiting caused real harm) → redistributes toward Rajas more than Sattva
+Each situation type's drift_fn (Section 5's schema) owns its own small table. This keeps the causal log meaningfully instructive ("the world is teaching me something specific") without implying there was ever one universally "correct" guna to have acted from.
+6.4 Severity Scaling
+Outcome magnitude applies a small, capped multiplier on top of the base delta — big enough to register that "this was a big deal," small enough to never approach the Undertaking system as the primary driver of large change:
+severity_multiplier = 1 + min(severity_score, 1.0) × 0.5   // ranges 1.0x–1.5x only
+
+
+severity_score (0–1) comes from the situation's own resolution function (e.g., fraction of resource gained/lost, how close to total loss a crisis was, how lopsided a Conflict's margin was).
+6.5 Diminishing Returns (soft cap near extremes)
+diminishing_factor = 1 − (current_% / 100)²
+final_delta = raw_delta × diminishing_factor
+
+
+At 20% in a guna, a gain applies at ~96% strength; at 60%, ~64%; at 90%, ~19%. This naturally clusters characters in a clearly-dominant-but-not-absolute range (roughly 50–75%) rather than ever pinning near 100 — mechanically enforcing the philosophy's claim that no guna exists in total isolation from the other two.
+6.6 Passive Entropy (default pull toward Tamas)
+entropy_per_tick = 0.05%  →  Tamas, drawn proportionally from Sattva's and Rajas's current shares
+
+
+Applied flatly and unconditionally to every character, every tick — deliberately smaller than ambient contagion (Section 9) so it's functionally invisible to an active character (whose Learn-driven drift vastly outweighs it) but visibly creeps a genuinely inactive character toward stagnation over a long enough stretch. Mirrors the philosophical claim that inertia is the default state absent active cultivation.
+6.7 Clamping / Normalization
+Since the three values must always sum to exactly 100, every tick's deltas from all sources (situation outcomes, contagion, life-stage pulls, entropy, redistribution) are summed first, then applied as a single combined adjustment — never applied sequentially one after another, which would make processing order matter.
+net_delta_sattva = sum of all sattva-directed deltas this tick
+net_delta_rajas  = sum of all rajas-directed deltas this tick
+net_delta_tamas  = sum of all tamas-directed deltas this tick
+
+
+apply net deltas, then proportionally renormalize so sattva + rajas + tamas == 100 exactly
+
+
+Both gains and losses are drawn/distributed proportionally to the other two gunas' current shares (not an even split) as the neutral default — this keeps the relative shape of a character's non-dominant qualities stable unless something specifically targets one of them (which situation-defined redistribution, Section 6.3, already handles as the deliberate exception).
+________________
+
+
+7. Life Stages
+A character's plasticity (how strongly deltas apply) and natural pull (a small constant directional nudge) change across four life stages:
+Life stage
+	Plasticity
+	Natural pull
+	Formative (~first 20% of lifespan)
+	1.5x
+	Toward parent(s)' current guna ratio (average of two, or the single caregiver's), or settlement average if orphaned — see 7.1
+	Prime (~next 40%)
+	1.0x (baseline)
+	Slight pull → Rajas
+	Elder (~next 30%)
+	0.7x
+	Toward Sattva or Tamas — locked in once at stage-entry, never Rajas — see 7.2
+	Decline (~final 10%)
+	0.4x
+	Continues Elder's locked direction, unless Awakened redirects toward PURSUE_TRANSCENDENCE (Section 13)
+	7.1 Formative Stage — Parental Pull
+A continuous per-tick nudge toward whoever is raising the character, recalculated each tick (since parents may themselves keep drifting while the child grows up):
+if two parents present:  pull_target = average(parent_A.guna_ratio, parent_B.guna_ratio)
+if one caregiver:         pull_target = that caregiver's current guna_ratio
+if orphaned:               pull_target = ambient settlement average (Section 9)
+
+
+This rides the 1.5x Formative plasticity multiplier, making it meaningfully stronger and more targeted than ordinary settlement-level contagion (Section 9), which continues to apply at its normal weaker strength throughout Formative as well — giving a legible "who raised this child, versus what culture surrounded them" tension the player can watch play out.
+7.2 Elder Stage — Conditional Pull (Sattva or Tamas only)
+At the moment a character enters Elder stage, compare Sattva% and Tamas% (Rajas is never a destination for this pull — old age narrows toward stillness, calm or heavy, not toward renewed ambition):
+if character.sattva_% >= character.tamas_%:  elder_pull_target = SATTVA
+else:                                          elder_pull_target = TAMAS
+
+
+This locks in once and persists through Elder and Decline, rather than being re-evaluated continuously (which would produce incoherent flip-flopping). A character who spent Prime Sattva-leaning ages into serene wisdom; one who spent Prime Tamas-leaning ages into quiet decline. A character who spent Prime strongly Rajas-dominant (the most common case, since Prime's own pull favors Rajas) has their eventual direction decided by whichever of the two quieter qualities they neglected less — a believable, non-arbitrary "coin flip" moment that gives even Rajas-heavy characters a legible arc into old age. The trajectory graph will show a visible bend at the Elder-stage boundary, giving the player an at-a-glance read of how a character actually spent their Prime.
+________________
+
+
+8. The Build System
+A character's current dominant guna determines what they build, tend, or destroy when acting on the world:
+Dominant guna
+	Typical builds
+	Typical destructive tendency
+	Sattva
+	gardens, shrines, schools, wells, communal spaces
+	rarely destroys; may passively let opportunities pass
+	Rajas
+	markets, forges, roads, walls, competitive infrastructure
+	over-extracts resources, provokes conflict, exhausts land
+	Tamas
+	storehouses, fortifications, or nothing (neglect)
+	lets existing builds decay through inaction; resists others' change
+	Builds persist as independent world objects that outlive their creator and can be interacted with, taken over, or left to decay by other characters.
+8.1 The Mango Tree Event (procedural fork)
+Full definition lives in Section 5.1. In short: any character who discovers an unclaimed resource node triggers a fork resolved by the React system, and this single event template recurs throughout the simulation on any resource type — infinite procedural variations on the parable that inspired the whole project.
+________________
+
+
+9. The Observe System — Social Contagion & Culture Formation
+Characters perceive the observable behavior of nearby characters (not their hidden ratios — behavior only). Contagion and pull sources operate on a shared relative scale, anchored to the base_delta established in Section 6.1:
+Drift source
+	Relative strength (vs. base_delta = 1.5%)
+	Frequency
+	Self-driven (Learn, from own situations)
+	1.0x
+	per situation encountered
+	Formative parental pull
+	~1.0x, riding 1.5x Formative plasticity (~1.5x effective)
+	per tick, continuous
+	Elder/Decline locked-direction pull
+	~0.3x, riding 0.7x/0.4x plasticity
+	per tick, continuous
+	General settlement contagion
+	~0.15x–0.2x
+	per tick, continuous, diluted across nearby neighbors
+	Mentorship Bond contagion
+	~0.5x
+	per tick, continuous, one-directional
+	Companion Bond contagion
+	~0.25x
+	per tick, continuous, symmetric
+	General contagion is deliberately the weakest continuous source — it's ambient and constant, applying every tick from potentially many neighbors at once, so it doesn't need to be strong to matter over a lifetime; it needs to be weak enough not to drown out discrete situations when they occur. Mentorship outweighs ordinary contagion and Companion bonds because it's the one relationship type explicitly designed to transmit guna character deliberately (Section 10.3).
+Aggregated over a settlement, individual drift plus contagion produces a collective guna average — a visible, emergent "culture":
+Settlement average
+	Emergent character
+	High Sattva
+	harmonious, low conflict, slow growth, vulnerable to stagnation/complacency
+	High Rajas
+	booming, expansionist, high conflict, prone to burnout and inequality
+	High Tamas
+	stagnant, low output, but highly resilient and hard to destabilize
+	This is the layer where "civilizations" emerge — no scripting required, just aggregation of individual drift plus contagion.
+________________
+
+
+10. Social Structure & Bonds
+The game has no gender. Relationships are tracked as typed bonds, each with familiarity and sentiment values (Section 3), and each contributing differently to a character's drift (Section 9) and to house/lineage formation (Section 11).
+10.1 Pair Bond
+Emergent, not scripted: once both familiarity and sentiment between two characters cross a sustained threshold (built up through repeated successful Social Requests, Section 5.4), a Pair Bond opportunity becomes available. Whether it's accepted runs through one more React roll — a special-flavor Social Request:
+Guna
+	Response to a Pair Bond opportunity
+	Sattva
+	Commit fully — steady, cooperative pairing; strong shared Undertaking potential
+	Rajas
+	Pair conditionally/opportunistically — more transactional; higher chance of later Conflict if ambitions diverge
+	Tamas
+	Decline or delay — comfortable as-is, resistant to the commitment a bond represents
+	This allows believable near-misses (high sentiment that never resolves into a bond because the React roll lands Tamas that particular time) rather than a deterministic outcome. The winning response's flavor carries forward into the pair's house identity and influences which Undertaking type (PROJECT vs. ROLE, Section 5.6) they're likely to pursue jointly. Merges both partners' identity into a shared house_id (Section 11) going forward; children take that house.
+10.2 Kinship Bond
+Structural, assigned automatically at birth — parent↔child and sibling↔sibling. Not guna-flavored and never resolved through a React roll, since it isn't chosen. Provides the Formative-stage parental pull target (Section 7.1) and gives siblings a modest passive familiarity/sentiment head start over strangers.
+10.3 Mentorship Bond
+Emergent, forms when a large familiarity/experience gap exists between two characters (e.g., an Awakened or high-Sattva elder and a Formative-stage character), sustained over repeated positive Undertaking or Social Request interactions. The mentor becomes an amplified, one-directional contagion source for the mentee specifically (Section 9) — not restricted to Formative stage the way parental pull is. Typically Sattva-initiated (teaching is a sattvic act), though a Rajas-dominant mentor transmits ambition/competition just as validly — whatever the mentor's own dominant guna is gets transmitted.
+10.4 Companion Bond
+Emergent, the default positive outcome once familiarity/sentiment cross a lower threshold than Pair Bond requires, without ever triggering the Pair Bond opportunity. A lightweight, symmetric, amplified-contagion relationship — mechanically simple by design so it doesn't compete with Pair Bond or Mentorship for narrative weight.
+(Note: a fifth bond type, Rivalry, was considered and removed. Unresolved or repeatedly-lost Conflicts simply depress sentiment between two characters — which already captures "these two don't get along" without needing a dedicated bond object or a push-away contagion mechanic.)
+________________
+
+
+11. Generational Layer & House Identity
+* Each founding (parent-less) character starts a new house, identified by a house_id and an optional lightweight house name (procedurally generated or player-assigned), used as a human-readable label in tooltips, logs, and the Lineage View graph.
+* When two characters form a Pair Bond, their identities merge into a single shared house_id going forward (rather than any visual color-blending — see Section 12 for how lineage is actually displayed).
+* Children inherit a blended starting guna_ratio from their parent(s) plus small random mutation, and take their parents' merged house_id.
+* A child's ratio is then shaped over their lifetime by the same drift rules (Learn, Observe, life-stage pulls) as any character — producing dynasties and multi-generational cultural drift without any direct scripting.
+________________
+
+
+12. Lineage View & Memorial Trees
+12.1 Lineage View (graph mode)
+A toggleable overlay, distinct from the default spatial world view, that displays family structure as a proper genealogical graph rather than trying to encode it visually on the map (e.g., via color).
+Nodes: every character, alive or dead. Dead characters remain visible, dimmed/grayed rather than removed, so ancestry can always be traced back through them.
+Edges (two distinct types):
+* Descent lines (parent → child) — solid, branching, standard pedigree-chart convention
+* Pair bonds (partner ↔ partner) — visually distinct (e.g. dashed), since it's the relationship that produces descent lines rather than being one itself
+Scale handling:
+* Focus + expand: default view centers on a selected character, showing ~2–3 generations in each direction; clicking a node re-centers and expands further, rather than ever rendering an entire world's genealogy at once
+* Collapsible branches: distant or less-relevant branches can collapse into a single summarized node, expandable on demand
+* House names label clusters/branches directly in the graph, without needing color-coded nodes
+12.2 Memorial Trees
+When a character dies (natural end of Decline, or an earlier death from a Crisis/Conflict outcome), a Memorial Tree — a persistent, never-fully-disappearing world object — is planted at their location.
+* World-view function: a physical, discoverable landmark marking where that character's life took place. Nearby living characters can visit it — visiting is itself a small situation that applies a modest Sattva boost to the visiting character (honoring the past is a sattvic act), using the standard base-delta scale from Section 6.1.
+* Lineage-view function: clicking a Memorial Tree from the world view is the entry point into the Lineage View, rooted on that character — genealogy is discovered by wandering the world, not dug up through a menu, reinforcing the Observe pillar.
+* Reflects the life lived: a tree's appearance passively reflects its character's history without any extra systems needed — lush/flowering for a high-Sattva life, gnarled/thorny/fast-growing for high-Rajas, small and barely-alive for high-Tamas. A settlement's "forest" of memorials becomes a glanceable visual record of its history.
+* Eventual Resource Discovery tie-in: given enough time, a Memorial Tree can itself become a real Resource Discovery node (Section 5.1) — a future character finding and choosing to harvest, extract, or destroy fruit grown from an ancestor's legacy, a direct mechanical echo of the founding parable.
+________________
+
+
+13. Awakened Characters (Rare Self-Direction)
+Most characters (>90%) drift passively per the systems above with no self-awareness. A small population can become awakened, gaining a self-directed goal that overrides normal probabilistic voice-competition.
+Trigger conditions (probabilistic, not guaranteed):
+* Sustained balance — no single guna above ~50% for a long duration
+* Surviving a major loss or life-altering event
+* Prolonged proximity to another awakened character or a sattvic "teacher" figure/shrine
+Possible awakened goals:
+* SEEK_BALANCE — actively steers choices to counteract whichever guna is currently dominant in themselves
+* SPREAD_SATTVA (or Rajas/Tamas) — deliberately tries to influence their community's culture in a direction, becoming a stronger-than-normal contagion source
+* PURSUE_TRANSCENDENCE — the rare, endgame-flavored goal, most likely to trigger during Decline stage: a character who has lived through balanced exposure to all three gunas (not maxed Sattva) may, over time, "exit" the simulation — a quiet legacy event, echoing the Gita's framing that liberation comes from rising above the gunas rather than perfecting one of them.
+Awakened characters become natural emergent "protagonists" for the player to follow — a soft narrative layer that requires no authored questlines.
+________________
+
+
+14. Player Tools (Indirect Influence Only)
+The player never issues direct commands. Available verbs:
+* Seed an event — introduce a teacher, scripture, or festival (sattvic nudge); an opportunity, rival, or trade route (rajasic nudge); a plague, famine, or loss (tamasic nudge)
+* Guna heatmap overlay — view world/settlement-level guna averages spatially
+* Character inspection — full ratio, trajectory graph, causal memory log (Section 3)
+* Lineage View — genealogical graph mode, entered via Memorial Trees or directly from the menu (Section 12)
+* Time control — pause on a single fork-in-the-road moment, or fast-forward through generations
+________________
+
+
+15. UI/Visibility Summary
+* Guna ratios: always fully visible, numerically and graphically (trajectory over time, with a visible bend at the Elder-stage boundary)
+* Causal logs: legible, short-form ("Event → guna delta") so drift is auditable, not opaque
+* Awakened status: visibly flagged once triggered, with their self-directed goal shown
+* Settlement/world overlays: heatmap of aggregate guna averages, toggleable
+* Lineage View: descent lines + pair-bond edges, focus-and-expand navigation, house name labels, Memorial Trees as world-view entry points
+________________
+
+
+16. Open Design Questions for Next Iteration
+* Exact tuning constants still need prototyping: duration_factor and cap_ticks (Section 6.2), base_rate and scaling_exponent for situation frequency (Section 5.7), and the specific familiarity/sentiment thresholds for Companion vs. Pair Bond vs. Mentorship (Section 10).
+* Can a character hold multiple Undertakings at once (a ROLE plus a PROJECT), or is it one at a time?
+* What determines whether an interrupted/abandoned Undertaking's partial progress is lost entirely or can be resumed by the same or a different character later?
+* Should awakened characters be able to "un-awaken" (regress), or is awakening permanent once triggered?
+* Should the player be able to seed events at the individual character level, or only at a settlement/regional level?
+* What does game-over or "session end" look like in a sandbox with no fixed win condition — is it simply open-ended, or is there a soft milestone (e.g. first transcendence event) worth marking?
+* Full situation-specific redistribution tables (Section 6.3) still need to be authored for each situation type beyond the illustrative examples given.
+________________
+
+
+End of v2 design document.
