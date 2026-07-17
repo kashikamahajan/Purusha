@@ -1,0 +1,1522 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Guna — settlement prototype</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/tabler-icons/2.47.0/iconfont/tabler-icons.min.css">
+<style>
+  :root {
+    --sattva: #B8F2E6; --sattva-line: #3FBFA1; --sattva-fg: #1D5C4F;
+    --rajas: #FFA69E; --rajas-fg: #7A2E24;
+    --tamas: #5E6472; --tamas-bg: #E3E4E8;
+    --accent: #AED9E0; --accent-fg: #1B4A54;
+    --cream: #FAF3DD; --cream-fg: #6B5F1E;
+    --bg: #FFFFFF; --panel-bg: #F7F7F5; --border: #EDEDF0;
+    --text: #5E6472; --text-secondary: #8A8F9C; --text-muted: #B0B4BD;
+    --ease: cubic-bezier(0.16, 1, 0.3, 1);
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: -apple-system, "Segoe UI", Roboto, sans-serif; background: #EEEEEE; display: flex; align-items: center; justify-content: center; min-height: 100vh; }
+  #app { position: relative; width: 720px; height: 520px; background: var(--bg); border: 0.5px solid var(--border); border-radius: 12px; overflow: hidden; box-shadow: 0 1px 3px rgba(0,0,0,0.08); }
+  button { font-family: inherit; cursor: pointer; border-radius: 8px; }
+  input { font-family: inherit; }
+
+  #topbar { position: absolute; left: 56px; right: 0; top: 0; height: 40px; background: var(--panel-bg); border-bottom: 0.5px solid var(--border); display: flex; align-items: center; justify-content: space-between; padding: 0 16px; z-index: 10; }
+  #daynight { display: flex; align-items: center; gap: 8px; }
+  #daynight-icon { font-size: 15px; color: var(--text-secondary); transition: color 0.6s ease; }
+  #daynight-icon.night { color: var(--tamas); }
+  #daynight-track { width: 90px; height: 4px; background: #E9E9E6; border-radius: 2px; overflow: hidden; }
+  #daynight-fill { width: 0%; height: 100%; background: var(--rajas); border-radius: 2px; }
+  #daynight-fill.night-half { background: var(--tamas); }
+  #topbar span { font-size: 12px; color: var(--text-secondary); }
+  #topbar .day { font-size: 13px; font-weight: 500; color: var(--text); }
+
+  #toolbar { position: absolute; left: 0; top: 0; bottom: 0; width: 56px; background: var(--panel-bg); border-right: 0.5px solid var(--border); display: flex; flex-direction: column; align-items: center; padding-top: 16px; gap: 12px; z-index: 20; }
+  .tool-btn { width: 36px; height: 36px; border: none; background: var(--bg); color: var(--text); display: flex; align-items: center; justify-content: center; position: relative; }
+  .tool-btn.active { background: var(--accent); color: var(--accent-fg); }
+  .tool-btn i { font-size: 18px; }
+  .tool-btn.disabled { opacity: 0.35; }
+  .tool-badge { position: absolute; top: -3px; right: -3px; min-width: 14px; height: 14px; padding: 0 3px; border-radius: 7px; background: var(--rajas); color: var(--rajas-fg); font-size: 9px; font-weight: 600; line-height: 14px; text-align: center; }
+
+  #worldview { position: absolute; left: 56px; right: 0; top: 40px; bottom: 56px; overflow: hidden; }
+  .dot { position: absolute; width: 22px; height: 22px; border-radius: 50%; border: 2px solid #FFFFFF; cursor: pointer; animation: idle-drift 3.6s ease-in-out infinite; animation-delay: calc(var(--idle-offset, 0) * 1s); }
+  @keyframes idle-drift {
+    0%, 100% { transform: translate(0, 0); }
+    25% { transform: translate(2px, -2px); }
+    50% { transform: translate(-1px, 2px); }
+    75% { transform: translate(-2px, -1px); }
+  }
+  .dot.bump { animation: dot-bump 550ms ease-out; }
+  @keyframes dot-bump {
+    0% { transform: scale(1); }
+    35% { transform: scale(1.7); }
+    100% { transform: scale(1); }
+  }
+  #effectlayer { position: absolute; inset: 0; pointer-events: none; z-index: 6; }
+  .spark { position: absolute; width: 16px; height: 16px; margin-left: -8px; margin-top: -8px; border-radius: 50%; opacity: 0.85; animation: spark-pop 800ms ease-out forwards; }
+  .spark-conflict { background: var(--rajas); }
+  .spark-social { background: var(--sattva-line); }
+  .spark-resource { background: var(--cream-fg); }
+  .spark-stranger { background: var(--accent-fg); }
+  @keyframes spark-pop {
+    0% { transform: scale(0.3); opacity: 0.9; }
+    55% { transform: scale(1.9); opacity: 0.55; }
+    100% { transform: scale(2.8); opacity: 0; }
+  }
+  .obj-icon { position: absolute; width: 14px; height: 14px; display: flex; align-items: center; justify-content: center; font-size: 10px; border-radius: 4px; opacity: 0.85; }
+
+  #bottombar { position: absolute; left: 56px; right: 0; bottom: 0; height: 56px; background: var(--panel-bg); border-top: 0.5px solid var(--border); display: flex; align-items: center; padding: 0 20px; transition: transform 0.3s var(--ease); }
+  .stat { flex-shrink: 0; margin-right: 22px; }
+  .stat p:first-child { font-size: 11px; color: var(--text-secondary); margin: 0; }
+  .stat p:last-child { font-size: 15px; font-weight: 500; margin: 0; color: var(--text); }
+  #ticker-wrap { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; padding-left: 16px; border-left: 0.5px solid #DDE0E5; }
+  #ticker { font-size: 12px; color: var(--text); margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transition: opacity 0.4s ease; }
+
+  #drawer { position: absolute; left: 56px; top: 40px; bottom: 0; width: 250px; background: var(--bg); border-right: 0.5px solid var(--border); transform: translateX(-100%); transition: transform 0.3s var(--ease); z-index: 15; display: flex; flex-direction: column; }
+  .chip { font-size: 11px; padding: 4px 10px; height: auto; background: var(--panel-bg); color: var(--text); border: none; }
+  .chip.active { background: var(--text); color: #FFFFFF; }
+  .row-item { display: flex; align-items: center; gap: 8px; width: 100%; padding: 8px 12px; border: none; background: var(--bg); border-bottom: 0.5px solid #F5F5F2; text-align: left; }
+
+  #panel { position: absolute; right: 0; top: 40px; bottom: 0; width: 230px; background: var(--bg); border-left: 0.5px solid var(--border); padding: 1rem; transform: translateX(100%); transition: transform 0.3s var(--ease); z-index: 15; overflow-y: auto; }
+  .bar-row { display: grid; grid-template-columns: 46px 1fr 26px; align-items: center; gap: 6px; }
+  .bar-track { height: 6px; background: #F5F5F2; border-radius: 3px; overflow: hidden; }
+  .bar-fill { height: 100%; }
+
+  #toaststack { position: absolute; left: 50%; top: 48px; width: 260px; margin-left: -130px; height: 60px; z-index: 30; }
+  .toast { position: absolute; left: 0; top: 0; width: 260px; pointer-events: auto; background: #FFFFFF; border-radius: 10px; padding: 10px 14px; display: flex; align-items: center; gap: 10px; border: 0.5px solid var(--border); }
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="toolbar">
+    <button class="tool-btn" id="btn-list" aria-label="Settler list"><i class="ti ti-menu-2"></i></button>
+    <button class="tool-btn" id="btn-records" aria-label="World records"><i class="ti ti-file"></i></button>
+    <button class="tool-btn" id="btn-resource" aria-label="Add resource node"><i class="ti ti-plus"></i></button>
+    <button class="tool-btn" id="btn-teacher" aria-label="Seed a teacher"><i class="ti ti-star"></i></button>
+    <button class="tool-btn" id="btn-crisis" aria-label="Seed a crisis"><i class="ti ti-bell"></i></button>
+    <button class="tool-btn disabled" id="btn-immigrant" aria-label="Welcome a newcomer"><i class="ti ti-user-plus"></i><span class="tool-badge" id="immigrant-badge" style="display:none;"></span></button>
+  </div>
+
+  <div id="topbar">
+    <span class="day" id="daylabel">Day 1</span>&nbsp;<span>·</span>&nbsp;<span id="seasonlabel">Spring</span>&nbsp;<span>·</span>&nbsp;<span id="yearlabel">Year 1</span>
+    <div id="daynight">
+      <button id="speedbtn" class="chip" aria-label="Cycle simulation speed">1x</button>
+      <i class="ti ti-sun" id="daynight-icon"></i>
+      <div id="daynight-track"><div id="daynight-fill"></div></div>
+    </div>
+  </div>
+
+  <div id="worldview"><div id="effectlayer"></div></div>
+
+  <div id="bottombar">
+    <div class="stat"><p>population</p><p id="stat-pop">0</p></div>
+    <div class="stat"><p>houses</p><p id="stat-houses">0</p></div>
+    <div class="stat"><p>resources</p><p id="stat-res">0</p></div>
+    <div class="stat"><p>spawns</p><p id="stat-spawns">0</p></div>
+    <div id="ticker-wrap"><i class="ti ti-bell" style="font-size:14px;color:var(--text-muted);"></i><p id="ticker">The world begins.</p></div>
+  </div>
+
+  <div id="drawer">
+    <div id="listcontent" style="display:none; flex-direction:column; height:100%;">
+      <div style="padding:12px 12px 8px;">
+        <input id="search" type="text" placeholder="Search settlers" style="width:100%; font-size:13px; height:32px; border:0.5px solid var(--border); border-radius:6px; padding:0 8px;">
+        <div style="display:flex; gap:6px; margin-top:8px; flex-wrap:wrap;">
+          <button class="chip lfilt active" data-f="all">All</button>
+          <button class="chip lfilt" data-f="FORMATIVE">Formative</button>
+          <button class="chip lfilt" data-f="PRIME">Prime</button>
+          <button class="chip lfilt" data-f="ELDER">Elder</button>
+          <button class="chip lfilt" data-f="DECLINE">Decline</button>
+          <button class="chip lfilt" data-f="awakened">Awakened</button>
+        </div>
+      </div>
+      <div id="listrows" style="flex:1; overflow-y:auto; border-top:0.5px solid var(--border);"></div>
+    </div>
+    <div id="recordscontent" style="display:none; flex-direction:column; height:100%;">
+      <div style="padding:12px 12px 8px;">
+        <p style="font-size:13px; font-weight:500; margin:0 0 8px; color:var(--text);">World records</p>
+        <div style="display:flex; gap:6px; flex-wrap:wrap;">
+          <button class="chip rfilt active" data-f="all">All</button>
+          <button class="chip rfilt" data-f="birth">Births</button>
+          <button class="chip rfilt" data-f="death">Deaths</button>
+          <button class="chip rfilt" data-f="bond">Bonds</button>
+          <button class="chip rfilt" data-f="conflict">Conflicts</button>
+          <button class="chip rfilt" data-f="social">Requests</button>
+          <button class="chip rfilt" data-f="resource">Resources</button>
+          <button class="chip rfilt" data-f="awaken">Awakenings</button>
+          <button class="chip rfilt" data-f="build">Builds</button>
+        </div>
+      </div>
+      <div id="recordrows" style="flex:1; overflow-y:auto; border-top:0.5px solid var(--border);"></div>
+    </div>
+  </div>
+
+  <div id="panel">
+    <button id="closepanel" aria-label="Close" style="width:28px; height:28px; border:none; background:var(--panel-bg); color:var(--text); float:right;"><i class="ti ti-x" style="font-size:14px;"></i></button>
+    <div style="display:flex; align-items:center; gap:10px; margin-bottom:14px;">
+      <div id="pinit" style="width:36px; height:36px; border-radius:50%; background:var(--accent); display:flex; align-items:center; justify-content:center; font-weight:500; font-size:12px; color:var(--accent-fg);"></div>
+      <div>
+        <p id="pname" style="font-weight:500; font-size:14px; margin:0; color:var(--text);"></p>
+        <p id="pstage" style="font-size:12px; color:var(--text-secondary); margin:0;"></p>
+      </div>
+    </div>
+    <div style="display:flex; flex-direction:column; gap:6px; margin-bottom:12px;">
+      <div class="bar-row"><span style="font-size:12px;">Sattva</span><div class="bar-track"><div class="bar-fill" id="bar-s" style="background:var(--sattva-line);"></div></div><span id="val-s" style="font-size:12px; text-align:right;"></span></div>
+      <div class="bar-row"><span style="font-size:12px;">Rajas</span><div class="bar-track"><div class="bar-fill" id="bar-r" style="background:var(--rajas);"></div></div><span id="val-r" style="font-size:12px; text-align:right;"></span></div>
+      <div class="bar-row"><span style="font-size:12px;">Tamas</span><div class="bar-track"><div class="bar-fill" id="bar-t" style="background:var(--tamas);"></div></div><span id="val-t" style="font-size:12px; text-align:right;"></span></div>
+    </div>
+    <svg id="spark" viewBox="0 0 200 50" style="width:100%; height:44px; display:block; margin-bottom:12px;"></svg>
+    <div id="pawaken" style="display:none; font-size:11px; padding:4px 8px; border-radius:6px; background:var(--accent); color:var(--accent-fg); margin-bottom:10px;"></div>
+    <p style="font-size:12px; color:var(--text-secondary); margin:0 0 6px;">Bonds</p>
+    <div id="pbonds" style="font-size:12px; margin-bottom:10px;"></div>
+    <p style="font-size:12px; color:var(--text-secondary); margin:0 0 6px;">Builds</p>
+    <div id="pbuilds" style="font-size:12px; margin-bottom:10px;"></div>
+    <p style="font-size:12px; color:var(--text-secondary); margin:0 0 6px;">Causal log</p>
+    <div id="plog" style="font-size:11px; color:var(--text-secondary);"></div>
+  </div>
+
+  <div id="toaststack"></div>
+</div>
+<script>
+// GUNA simulation engine -- JS port of guna_sim.py, for live browser use.
+
+const GUNAS = ["sattva", "rajas", "tamas"];
+
+const BASE_DELTA = 1.5;
+const ENTROPY_PER_TICK = 0.05;
+const SEVERITY_MAX_MULTIPLIER = 0.5;
+
+const UNDERTAKING_DURATION_FACTOR = 0.35;
+const UNDERTAKING_CAP_TICKS = 12;
+const UNDERTAKING_MAX_DELTA = 6.0;
+
+const BUILD_TYPES = {
+  sattva: ["school", "shrine", "well", "communal garden"],
+  rajas: ["market", "forge", "wall", "estate"],
+};
+const BUILD_DECAY_PER_TICK = 0.06;
+const BUILD_DECAY_UNTENDED_MULT = 3.0;
+const BUILD_RUIN_THRESHOLD = 0;
+const TAMAS_MAINTAIN_REPAIR_AMOUNT = 18;
+
+const RESOURCE_NODE_COUNT = 5;
+const RESOURCE_TARGET_LIVE_COUNT = 6;      // the world naturally tries to keep at least this many resource nodes available
+const RESOURCE_NATURAL_RESPAWN_CHANCE = 0.15;  // per-tick chance to add one when below target
+const RESOURCE_REGEN_SATTVA = 6;
+const RESOURCE_EXTRACT_RAJAS = 22;
+const RESOURCE_TAMAS_DESTROY_CHANCE = 0.5;
+
+const MEMORIAL_MATURATION_TICKS = 120;
+const MEMORIAL_VISIT_SATTVA_BOOST = BASE_DELTA;
+
+const MIN_FOUNDERS = 4;
+const SPAWN_OFFER_INTERVAL = 20;
+const SPAWN_BANK_CAP = 12;
+
+const LIFE_STAGE_PLASTICITY = { FORMATIVE: 1.5, PRIME: 1.0, ELDER: 0.7, DECLINE: 0.4 };
+const LIFE_STAGE_FRACTIONS = { FORMATIVE: 0.20, PRIME: 0.40, ELDER: 0.30, DECLINE: 0.10 };
+
+const PRIME_RAJAS_PULL = 0.15;
+const ELDER_PULL_STRENGTH = (0.3 * BASE_DELTA) / 1.5;
+const FORMATIVE_PARENTAL_PULL_STRENGTH = (1.0 * BASE_DELTA) / 1.5;
+
+const GENERAL_CONTAGION_STRENGTH = (0.175 * BASE_DELTA) / 1.5;
+const MENTORSHIP_CONTAGION_STRENGTH = (0.5 * BASE_DELTA) / 1.5;
+const COMPANION_CONTAGION_STRENGTH = (0.25 * BASE_DELTA) / 1.5;
+const AWAKENED_SPREAD_STRENGTH = (0.6 * BASE_DELTA) / 1.5;
+
+const TRANSCENDENCE_BALANCE_LOW = 24;
+const TRANSCENDENCE_BALANCE_HIGH = 43;
+const TRANSCENDENCE_TICKS_REQUIRED = 100;
+const TRANSCENDENCE_CHANCE_PER_TICK = 0.01;
+
+const SITUATION_BASE_RATE = 3.2;
+const SITUATION_SCALING_EXPONENT = 0.7;
+
+const COMPANION_THRESHOLD = [30, 30];
+const PAIR_THRESHOLD = [55, 60];
+const MENTORSHIP_MIN_GAP_TICKS = 40;
+const MENTORSHIP_THRESHOLD = [25, 20];
+
+const WORLD_W = 630;
+const WORLD_H = 400;
+const MOVE_STEP = 110;            // max px a settler wanders per tick
+const WORK_RADIUS = 220;          // how far a settler ranges from home during the day
+const VISION_RADIUS = 280;        // how far a settler can perceive people and resources, and be drawn toward them
+const INTERACT_RADIUS = 45;       // how close settlers actually need to be to resolve a conflict/social/resource situation -- movement is what closes this gap
+
+const REDISTRIBUTION = {
+  social_request: {
+    sattva: { rajas: 0.75, tamas: 0.25 },
+    rajas: { sattva: 0.4, tamas: 0.6 },
+    tamas: { sattva: 0.5, rajas: 0.5 },
+  },
+  conflict: {
+    sattva: { rajas: 0.85, tamas: 0.15 },
+    rajas: { sattva: 0.3, tamas: 0.7 },
+    tamas: { sattva: 0.5, rajas: 0.5 },
+  },
+  scarcity: {
+    sattva: { rajas: 0.6, tamas: 0.4 },
+    rajas: { sattva: 0.5, tamas: 0.5 },
+    tamas: { sattva: 0.3, rajas: 0.7 },
+  },
+  resource_discovery: {
+    sattva: { rajas: 0.6, tamas: 0.4 },
+    rajas: { sattva: 0.6, tamas: 0.4 },
+    tamas: { sattva: 0.5, rajas: 0.5 },
+  },
+  stranger_arrival: {
+    sattva: { rajas: 0.6, tamas: 0.4 },
+    rajas: { sattva: 0.5, tamas: 0.5 },
+    tamas: { sattva: 0.6, rajas: 0.4 },
+  },
+};
+
+const NAMES = [
+  "Kavi", "Ren", "Meret", "Isha", "Bodhi", "Tarin", "Ansel", "Priya", "Oren", "Lior",
+  "Nashi", "Devan", "Amara", "Soren", "Yuki", "Talia", "Rhet", "Ines", "Cael", "Mira",
+  "Osric", "Vesna", "Idris", "Noor", "Kael", "Sable", "Tamsin", "Orin", "Elara", "Bram",
+];
+
+function rand(min, max) { return Math.random() * (max - min) + min; }
+function choice(arr) { return arr[Math.floor(Math.random() * arr.length)]; }
+
+function clampRatio(ratio) {
+  const floored = {};
+  for (const g of GUNAS) floored[g] = Math.max(0, ratio[g]);
+  const total = GUNAS.reduce((s, g) => s + floored[g], 0);
+  if (total <= 0) return { sattva: 33.34, rajas: 33.33, tamas: 33.33 };
+  const out = {};
+  for (const g of GUNAS) out[g] = (floored[g] * 100) / total;
+  return out;
+}
+
+function applyDeltas(ratio, net) {
+  const newRatio = { ...ratio };
+  for (const guna of GUNAS) {
+    const delta = net[guna] || 0;
+    if (delta === 0) continue;
+    const others = GUNAS.filter((g) => g !== guna);
+    const otherTotal = others.reduce((s, g) => s + newRatio[g], 0) || 1e-9;
+    newRatio[guna] += delta;
+    for (const g of others) {
+      const share = newRatio[g] / otherTotal;
+      newRatio[g] -= delta * share;
+    }
+  }
+  return clampRatio(newRatio);
+}
+
+function diminishingFactor(pct) { return 1 - (pct / 100) ** 2; }
+function distance(a, b) { return Math.hypot(a.x - b.x, a.y - b.y); }
+
+function chooseResponse(character, contextBias) {
+  let weights;
+  if (character.awakened && character.awakenedGoal === "SEEK_BALANCE") {
+    weights = {};
+    for (const g of GUNAS) weights[g] = 1.0 / (character.gunaRatio[g] + 5.0);
+  } else if (character.awakened && character.awakenedGoal && character.awakenedGoal.startsWith("SPREAD_")) {
+    const target = character.awakenedGoal.split("_")[1].toLowerCase();
+    if (Math.random() < 0.8) return target;
+    weights = { ...character.gunaRatio };
+  } else {
+    weights = { ...character.gunaRatio };
+  }
+  if (contextBias) for (const g in contextBias) weights[g] *= contextBias[g];
+  const total = GUNAS.reduce((s, g) => s + weights[g], 0);
+  let r = rand(0, total);
+  for (const g of GUNAS) {
+    r -= weights[g];
+    if (r <= 0) return g;
+  }
+  return GUNAS[GUNAS.length - 1];
+}
+
+let CHAR_ID = 0;
+let OBJ_ID = 0;
+let HOUSE_ID = 0;
+
+class Character {
+  constructor(opts) {
+    this.id = CHAR_ID++;
+    this.name = opts.name;
+    this.gunaRatio = opts.gunaRatio;
+    this.lifespanTicks = opts.lifespanTicks;
+    this.houseId = opts.houseId;
+    this.tickOfBirth = opts.tickOfBirth || 0;
+    this.parentIds = opts.parentIds || [];
+    this.bonds = {}; // otherId -> {bondType, familiarity, sentiment, flavor}
+    this.alive = true;
+    this.awakened = false;
+    this.awakenedGoal = null;
+    this.elderPullTarget = null;
+    this.undertaking = null;
+    this.deepBalanceTicks = 0;
+    this.builds = [];
+    this.history = [];
+    this.log = [];
+    this.deathTick = null;
+    this.memorialTreeId = null;
+    this.x = opts.x != null ? opts.x : rand(20, WORLD_W - 20);
+    this.y = opts.y != null ? opts.y : rand(20, WORLD_H - 20);
+    this.home = { x: this.x, y: this.y };
+    this.dayX = this.x;
+    this.dayY = this.y;
+  }
+  age(tick) { return tick - this.tickOfBirth; }
+  lifeStage(tick) {
+    const a = this.age(tick);
+    const f = LIFE_STAGE_FRACTIONS;
+    const formativeEnd = this.lifespanTicks * f.FORMATIVE;
+    const primeEnd = formativeEnd + this.lifespanTicks * f.PRIME;
+    const elderEnd = primeEnd + this.lifespanTicks * f.ELDER;
+    if (a < formativeEnd) return "FORMATIVE";
+    if (a < primeEnd) return "PRIME";
+    if (a < elderEnd) return "ELDER";
+    return "DECLINE";
+  }
+  dominant() {
+    return GUNAS.reduce((best, g) => (this.gunaRatio[g] > this.gunaRatio[best] ? g : best), "sattva");
+  }
+  record(tick) { this.history.push([tick, { ...this.gunaRatio }]); }
+}
+
+class WorldObject {
+  constructor(opts) {
+    this.id = OBJ_ID++;
+    this.kind = opts.kind;
+    this.objectType = opts.objectType;
+    this.flavor = opts.flavor || null;
+    this.creatorId = opts.creatorId ?? null;
+    this.houseId = opts.houseId ?? null;
+    this.tickCreated = opts.tickCreated || 0;
+    this.condition = opts.condition ?? 100;
+    this.abundance = opts.abundance ?? 100;
+    this.alive = true;
+    this.description = opts.description || "";
+    this.matured = false;
+    this.subjectCharacterId = opts.subjectCharacterId ?? null;
+    this.x = opts.x != null ? opts.x : rand(20, WORLD_W - 20);
+    this.y = opts.y != null ? opts.y : rand(20, WORLD_H - 20);
+  }
+}
+
+class World {
+  constructor(nFounders = 12) {
+    nFounders = Math.max(nFounders, MIN_FOUNDERS);
+    this.tick = 0;
+    this.population = [];
+    this.dead = [];
+    this.eventLog = [];
+    this.eventSeq = 0;
+    this.houseNames = {};
+    this.worldObjects = [];
+    this.bankedSpawns = 0;
+    this.totalSpawnsOffered = 0;
+    this.totalSpawnsUsed = 0;
+    for (let i = 0; i < nFounders; i++) this.spawnFounder();
+    for (let i = 0; i < RESOURCE_NODE_COUNT; i++) this.spawnResourceNode();
+  }
+
+  randomRatio() {
+    const raw = {};
+    for (const g of GUNAS) raw[g] = rand(5, 100);
+    return clampRatio(raw);
+  }
+  newHouse() {
+    const hid = HOUSE_ID++;
+    this.houseNames[hid] = choice(NAMES);
+    return hid;
+  }
+  spawnFounder() {
+    const c = new Character({
+      name: choice(NAMES) + CHAR_ID,
+      gunaRatio: this.randomRatio(),
+      lifespanTicks: Math.floor(rand(160, 220)),
+      houseId: this.newHouse(),
+      tickOfBirth: this.tick,
+    });
+    c.record(this.tick);
+    this.population.push(c);
+    return c;
+  }
+  spawnImmigrant() {
+    const lifespan = Math.floor(rand(160, 220));
+    const formativeEnd = lifespan * LIFE_STAGE_FRACTIONS.FORMATIVE;
+    const ageAtArrival = formativeEnd + lifespan * LIFE_STAGE_FRACTIONS.PRIME * 0.15;
+    const c = new Character({
+      name: choice(NAMES) + CHAR_ID,
+      gunaRatio: this.randomRatio(),
+      lifespanTicks: lifespan,
+      houseId: this.newHouse(),
+      tickOfBirth: this.tick - ageAtArrival,
+    });
+    c.record(this.tick);
+    this.population.push(c);
+    return c;
+  }
+  spawnBankedSettler() {
+    if (this.bankedSpawns <= 0) return null;
+    this.bankedSpawns -= 1;
+    this.totalSpawnsUsed += 1;
+    const c = this.spawnImmigrant();
+    this.pushEvent({ tick: this.tick, type: "immigrant", text: `A new settler, ${c.name}, arrives (House ${this.houseNames[c.houseId]})`, charId: c.id });
+    return c;
+  }
+  spawnResourceNode() {
+    const node = new WorldObject({ kind: "RESOURCE", objectType: "resource_node", tickCreated: this.tick, abundance: rand(60, 100) });
+    this.worldObjects.push(node);
+    return node;
+  }
+  spawnChild(parentA, parentB) {
+    const blended = {};
+    for (const g of GUNAS) blended[g] = (parentA.gunaRatio[g] + parentB.gunaRatio[g]) / 2 + rand(-4, 4);
+    const ratio = clampRatio(blended);
+    const c = new Character({
+      name: choice(NAMES) + CHAR_ID,
+      gunaRatio: ratio,
+      lifespanTicks: Math.floor(rand(160, 220)),
+      houseId: parentA.houseId,
+      tickOfBirth: this.tick,
+      parentIds: [parentA.id, parentB.id],
+      x: Math.min(Math.max(parentA.x + rand(-15, 15), 10), WORLD_W - 10),
+      y: Math.min(Math.max(parentA.y + rand(-15, 15), 10), WORLD_H - 10),
+    });
+    c.record(this.tick);
+    for (const parent of [parentA, parentB]) {
+      c.bonds[parent.id] = { bondType: "KINSHIP", familiarity: 40, sentiment: 40 };
+      parent.bonds[c.id] = { bondType: "KINSHIP", familiarity: 40, sentiment: 40 };
+    }
+    this.population.push(c);
+    this.pushEvent({ tick: this.tick, type: "birth", text: `${c.name} born, House ${this.houseNames[c.houseId]}`, charId: c.id });
+    return c;
+  }
+
+  get(cid) { return this.population.find((c) => c.id === cid); }
+
+  // every event gets a permanent, ever-increasing seq number so the UI can
+  // track "what's new since I last looked" even after eventLog gets trimmed --
+  // a plain array-length/index bookmark would silently break the moment the
+  // array is trimmed out from under it
+  pushEvent(evt) {
+    evt.seq = ++this.eventSeq;
+    this.eventLog.push(evt);
+  }
+
+  settlementAverage() {
+    const alive = this.population.filter((c) => c.alive);
+    if (!alive.length) return { sattva: 33.34, rajas: 33.33, tamas: 33.33 };
+    const out = {};
+    for (const g of GUNAS) out[g] = alive.reduce((s, c) => s + c.gunaRatio[g], 0) / alive.length;
+    return out;
+  }
+
+  applyLifeStageEffects(c) {
+    const stage = c.lifeStage(this.tick);
+    const plasticity = LIFE_STAGE_PLASTICITY[stage];
+    const net = { sattva: 0, rajas: 0, tamas: 0 };
+    net.tamas += ENTROPY_PER_TICK;
+
+    if (stage === "FORMATIVE") {
+      const parents = c.parentIds.map((pid) => this.get(pid)).filter((p) => p && p.alive);
+      let target;
+      if (parents.length) {
+        target = {};
+        for (const g of GUNAS) target[g] = parents.reduce((s, p) => s + p.gunaRatio[g], 0) / parents.length;
+      } else target = this.settlementAverage();
+      for (const g of GUNAS) net[g] += (target[g] - c.gunaRatio[g]) * 0.01 * FORMATIVE_PARENTAL_PULL_STRENGTH * plasticity;
+    } else if (stage === "PRIME") {
+      net.rajas += PRIME_RAJAS_PULL * plasticity;
+    } else if (stage === "ELDER" || stage === "DECLINE") {
+      if (c.elderPullTarget === null) c.elderPullTarget = c.gunaRatio.sattva >= c.gunaRatio.tamas ? "SATTVA" : "TAMAS";
+      net[c.elderPullTarget.toLowerCase()] += ELDER_PULL_STRENGTH * plasticity;
+    }
+
+    const avg = this.settlementAverage();
+    for (const g of GUNAS) net[g] += (avg[g] - c.gunaRatio[g]) * 0.01 * GENERAL_CONTAGION_STRENGTH;
+
+    for (const other of this.population) {
+      if (other.id === c.id || !other.alive || !other.awakened) continue;
+      if (other.awakenedGoal && other.awakenedGoal.startsWith("SPREAD_")) {
+        const target = other.awakenedGoal.split("_")[1].toLowerCase();
+        net[target] += (100 - c.gunaRatio[target]) * 0.01 * AWAKENED_SPREAD_STRENGTH;
+      }
+    }
+
+    for (const otherId in c.bonds) {
+      const bond = c.bonds[otherId];
+      const other = this.get(Number(otherId));
+      if (!other || !other.alive) continue;
+      if (bond.bondType === "MENTORSHIP") {
+        for (const g of GUNAS) net[g] += (other.gunaRatio[g] - c.gunaRatio[g]) * 0.01 * MENTORSHIP_CONTAGION_STRENGTH;
+      } else if (bond.bondType === "COMPANION") {
+        for (const g of GUNAS) net[g] += (other.gunaRatio[g] - c.gunaRatio[g]) * 0.01 * COMPANION_CONTAGION_STRENGTH;
+      }
+    }
+
+    c.gunaRatio = applyDeltas(c.gunaRatio, net);
+  }
+
+  resolveOneShot(situationType, character, other, contextBias) {
+    const response = chooseResponse(character, contextBias);
+    const severity = rand(0.1, 1.0);
+    const succeedProb = { sattva: 0.62, rajas: 0.6, tamas: 0.45 }[response];
+    const success = Math.random() < succeedProb;
+    const severityMult = 1 + Math.min(severity, 1.0) * SEVERITY_MAX_MULTIPLIER;
+    const net = { sattva: 0, rajas: 0, tamas: 0 };
+    let outcomeStr;
+    if (success) {
+      const delta = BASE_DELTA * severityMult * diminishingFactor(character.gunaRatio[response]);
+      net[response] += delta;
+      outcomeStr = "succeeded";
+    } else {
+      const table = REDISTRIBUTION[situationType][response];
+      const baseAmt = BASE_DELTA * severityMult;
+      net[response] -= baseAmt * diminishingFactor(character.gunaRatio[response]);
+      for (const g in table) net[g] += baseAmt * table[g];
+      outcomeStr = "failed";
+    }
+    character.gunaRatio = applyDeltas(character.gunaRatio, net);
+    character.log.push({ tick: this.tick, text: `${situationType} (${response}, ${outcomeStr})` });
+    if (other) this.adjustBond(character, other, response, success, situationType);
+    return { response, success };
+  }
+
+  adjustBond(a, b, response, success, situationType) {
+    for (const [src, dst] of [[a, b], [b, a]]) {
+      let bond = src.bonds[dst.id];
+      if (!bond) { bond = { bondType: "NONE", familiarity: 0, sentiment: 0 }; src.bonds[dst.id] = bond; }
+      if (situationType === "conflict") {
+        bond.familiarity += 2;
+        bond.sentiment += success ? -2 : -6;
+      } else {
+        bond.familiarity += 6;
+        if (response === "sattva") bond.sentiment += success ? 9 : -3;
+        else if (response === "rajas") bond.sentiment += 5;
+        else bond.sentiment += -4;
+      }
+      bond.sentiment = Math.max(-100, Math.min(100, bond.sentiment));
+      bond.familiarity = Math.max(0, Math.min(100, bond.familiarity));
+    }
+    this.checkBondUpgrade(a, b);
+  }
+
+  checkBondUpgrade(a, b) {
+    const ba = a.bonds[b.id], bb = b.bonds[a.id];
+    if (!ba || !bb) return;
+    const fam = Math.min(ba.familiarity, bb.familiarity);
+    const sen = Math.min(ba.sentiment, bb.sentiment);
+    const bothAdult = ["PRIME", "ELDER"].includes(a.lifeStage(this.tick)) && ["PRIME", "ELDER"].includes(b.lifeStage(this.tick));
+
+    if (["NONE", "COMPANION"].includes(ba.bondType) && bothAdult && fam >= PAIR_THRESHOLD[0] && sen >= PAIR_THRESHOLD[1]) {
+      const response = chooseResponse(a);
+      if (response !== "tamas") {
+        ba.bondType = "PAIR"; ba.flavor = response;
+        bb.bondType = "PAIR"; bb.flavor = response;
+        if (a.houseId !== b.houseId) {
+          const oldHouse = b.houseId;
+          for (const c of this.population) if (c.houseId === oldHouse) c.houseId = a.houseId;
+        }
+        this.pushEvent({ tick: this.tick, type: "bond", text: `${a.name} and ${b.name} form a Pair Bond (${response})`, charId: a.id });
+      }
+      return;
+    }
+    if (ba.bondType === "NONE" && fam >= COMPANION_THRESHOLD[0] && sen >= COMPANION_THRESHOLD[1]) {
+      ba.bondType = "COMPANION"; bb.bondType = "COMPANION";
+      return;
+    }
+    const ageGap = Math.abs(a.age(this.tick) - b.age(this.tick));
+    if (["NONE", "COMPANION"].includes(ba.bondType) && ageGap >= MENTORSHIP_MIN_GAP_TICKS && fam >= MENTORSHIP_THRESHOLD[0] && sen >= MENTORSHIP_THRESHOLD[1]) {
+      const [older, younger] = a.age(this.tick) > b.age(this.tick) ? [a, b] : [b, a];
+      older.bonds[younger.id].bondType = "MENTORSHIP";
+      younger.bonds[older.id].bondType = "MENTORSHIP";
+      this.pushEvent({ tick: this.tick, type: "mentorship", text: `${older.name} becomes mentor to ${younger.name}`, charId: older.id });
+    }
+  }
+
+  maybeStartUndertaking(c) {
+    if (c.undertaking !== null || Math.random() > 0.05) return;
+    const flavor = chooseResponse(c);
+    const uType = Math.random() < 0.4 ? "ROLE" : "PROJECT";
+    const targetTicks = Math.floor(rand(4, UNDERTAKING_CAP_TICKS + 4));
+    c.undertaking = { flavor, type: uType, ticksInvested: 0, targetTicks };
+  }
+
+  progressUndertakings(c) {
+    const u = c.undertaking;
+    if (!u) return;
+    u.ticksInvested += 1;
+    const interruptionRisk = u.flavor === "rajas" ? 0.02 : 0.005;
+    if (Math.random() < interruptionRisk) { this.resolveUndertaking(c, true); return; }
+    if (u.type === "PROJECT" && u.ticksInvested >= u.targetTicks) this.resolveUndertaking(c, false);
+    else if (u.type === "ROLE" && u.ticksInvested >= u.targetTicks * 3) {
+      this.resolveUndertaking(c, false);
+      this.maybeStartUndertaking(c);
+    }
+  }
+
+  resolveUndertaking(c, abandoned) {
+    const u = c.undertaking;
+    const ticks = u.ticksInvested;
+    const flavor = u.flavor;
+    const effectiveTicks = Math.min(ticks, UNDERTAKING_CAP_TICKS) * (abandoned ? 0.4 : 1.0);
+    const rawDelta = BASE_DELTA * effectiveTicks * UNDERTAKING_DURATION_FACTOR;
+    const gap = 100 - c.gunaRatio[flavor];
+    const alignmentFactor = gap <= 0 ? 1.0 : 1 + Math.min(gap / 100, 0.5);
+    let finalDelta = Math.min(rawDelta * alignmentFactor, UNDERTAKING_MAX_DELTA);
+    finalDelta *= diminishingFactor(c.gunaRatio[flavor]);
+    const net = { sattva: 0, rajas: 0, tamas: 0 };
+    net[flavor] += finalDelta;
+    c.gunaRatio = applyDeltas(c.gunaRatio, net);
+    if (!abandoned) this.manifestUndertaking(c, flavor, u.type);
+    else if (Math.random() < 0.5 && u.type === "PROJECT") this.spawnBuild(c, flavor, "unfinished ruin", rand(15, 40));
+    c.undertaking = null;
+  }
+
+  manifestUndertaking(c, flavor, uType) {
+    if (flavor === "tamas") {
+      const candidates = this.worldObjects.filter((o) => o.kind === "BUILD" && o.alive && o.condition < 90);
+      if (candidates.length) {
+        const target = candidates.reduce((min, o) => (o.condition < min.condition ? o : min));
+        target.condition = Math.min(100, target.condition + TAMAS_MAINTAIN_REPAIR_AMOUNT);
+      }
+      return;
+    }
+    if (uType === "ROLE") return;
+    this.spawnBuild(c, flavor, choice(BUILD_TYPES[flavor]), 100);
+  }
+
+  spawnBuild(c, flavor, objectType, condition) {
+    const obj = new WorldObject({ kind: "BUILD", objectType, flavor, creatorId: c.id, houseId: c.houseId, tickCreated: this.tick, condition, x: c.x, y: c.y });
+    this.worldObjects.push(obj);
+    c.builds.push(obj.id);
+    if (objectType !== "unfinished ruin") this.pushEvent({ tick: this.tick, type: "build", text: `${c.name} completes a ${objectType}`, charId: c.id });
+    return obj;
+  }
+
+  plantMemorialTree(c) {
+    const dominant = c.dominant();
+    const descriptions = { sattva: "a lush, flowering tree", rajas: "a fast-growing, thorny tree", tamas: "a small, barely-living tree" };
+    const tree = new WorldObject({ kind: "MEMORIAL", objectType: "memorial_tree", flavor: dominant, creatorId: c.id, houseId: c.houseId, tickCreated: this.tick, description: descriptions[dominant], subjectCharacterId: c.id, x: c.x, y: c.y });
+    this.worldObjects.push(tree);
+    c.memorialTreeId = tree.id;
+    return tree;
+  }
+
+  maybeDie(c) {
+    const stage = c.lifeStage(this.tick);
+    const baseProb = { FORMATIVE: 0, PRIME: 0, ELDER: 0.004, DECLINE: 0.02 }[stage];
+    const forced = c.age(this.tick) >= c.lifespanTicks;
+    if (forced || Math.random() < baseProb) {
+      c.alive = false;
+      c.deathTick = this.tick;
+      this.plantMemorialTree(c);
+      this.pushEvent({ tick: this.tick, type: "death", text: `${c.name} dies (${stage})`, charId: c.id });
+      this.dead.push(c);
+    }
+  }
+
+  maybeAwaken(c) {
+    if (c.awakened) return;
+    const stage = c.lifeStage(this.tick);
+    if (stage === "FORMATIVE") return;
+    const balanced = GUNAS.every((g) => c.gunaRatio[g] < 50);
+    const livedEnough = c.log.length >= 15;
+    if (balanced && livedEnough && Math.random() < 0.0015) {
+      c.awakened = true;
+      c.awakenedGoal = stage === "DECLINE" ? "PURSUE_TRANSCENDENCE" : choice(["SEEK_BALANCE", "SPREAD_SATTVA"]);
+      this.pushEvent({ tick: this.tick, type: "awaken", text: `${c.name} awakens: ${c.awakenedGoal}`, charId: c.id });
+    }
+  }
+
+  maybeTranscend(c) {
+    if (!c.awakened || c.awakenedGoal !== "PURSUE_TRANSCENDENCE" || !c.alive) return;
+    const inDeepBalance = GUNAS.every((g) => c.gunaRatio[g] >= TRANSCENDENCE_BALANCE_LOW && c.gunaRatio[g] <= TRANSCENDENCE_BALANCE_HIGH);
+    if (inDeepBalance) c.deepBalanceTicks += 1;
+    if (c.deepBalanceTicks >= TRANSCENDENCE_TICKS_REQUIRED && Math.random() < TRANSCENDENCE_CHANCE_PER_TICK) {
+      c.alive = false;
+      c.deathTick = this.tick;
+      this.plantMemorialTree(c);
+      this.pushEvent({ tick: this.tick, type: "transcend", text: `${c.name} transcends the three gunas`, charId: c.id });
+      this.dead.push(c);
+    }
+  }
+
+  updateWorldObjects() {
+    for (const obj of this.worldObjects) {
+      if (!obj.alive) continue;
+      if (obj.kind === "BUILD") {
+        const creator = this.get(obj.creatorId);
+        const untended = !creator || !creator.alive;
+        obj.condition -= BUILD_DECAY_PER_TICK * (untended ? BUILD_DECAY_UNTENDED_MULT : 1.0);
+        if (obj.condition <= BUILD_RUIN_THRESHOLD) {
+          obj.alive = false;
+          this.pushEvent({ tick: this.tick, type: "collapse", text: `The ${obj.objectType} has collapsed from neglect` });
+        }
+      } else if (obj.kind === "MEMORIAL" && !obj.matured) {
+        if (this.tick - obj.tickCreated >= MEMORIAL_MATURATION_TICKS) {
+          obj.matured = true;
+          obj.kind = "RESOURCE";
+          obj.objectType = "resource_node (memorial)";
+          obj.abundance = obj.flavor === "sattva" ? 70 : obj.flavor === "rajas" ? 40 : 55;
+        }
+      }
+    }
+    const liveResourceCount = this.worldObjects.filter((o) => o.kind === "RESOURCE" && o.alive).length;
+    if (liveResourceCount < RESOURCE_TARGET_LIVE_COUNT && Math.random() < RESOURCE_NATURAL_RESPAWN_CHANCE) {
+      this.spawnResourceNode();
+    }
+    const memorials = this.worldObjects.filter((o) => o.kind === "MEMORIAL" && o.alive && !o.matured);
+    const alivePeople = this.population.filter((c) => c.alive);
+    if (memorials.length && alivePeople.length && Math.random() < 0.04) {
+      const visitor = choice(alivePeople);
+      const net = { sattva: 0, rajas: 0, tamas: 0 };
+      net.sattva += MEMORIAL_VISIT_SATTVA_BOOST * diminishingFactor(visitor.gunaRatio.sattva);
+      visitor.gunaRatio = applyDeltas(visitor.gunaRatio, net);
+    }
+  }
+
+  resolveResourceDiscovery(character) {
+    const nodes = this.worldObjects.filter((o) => o.kind === "RESOURCE" && o.alive && distance(o, character) <= INTERACT_RADIUS);
+    if (!nodes.length) return;
+    const node = choice(nodes);
+    const response = chooseResponse(character);
+    const severity = rand(0.1, 1.0);
+    const succeedProb = { sattva: 0.62, rajas: 0.6, tamas: 0.45 }[response];
+    const success = Math.random() < succeedProb;
+    const severityMult = 1 + Math.min(severity, 1.0) * SEVERITY_MAX_MULTIPLIER;
+    const net = { sattva: 0, rajas: 0, tamas: 0 };
+    let resultText;
+
+    if (response === "sattva") {
+      if (success) {
+        node.abundance = Math.min(100, node.abundance + RESOURCE_REGEN_SATTVA);
+        net.sattva += BASE_DELTA * severityMult * diminishingFactor(character.gunaRatio.sattva);
+        resultText = `${character.name} tends a resource, and it flourishes`;
+      } else {
+        const table = REDISTRIBUTION.resource_discovery.sattva;
+        const baseAmt = BASE_DELTA * severityMult;
+        net.sattva -= baseAmt * diminishingFactor(character.gunaRatio.sattva);
+        for (const g in table) net[g] += baseAmt * table[g];
+        resultText = `${character.name}'s generosity with a resource goes unrewarded`;
+      }
+    } else if (response === "rajas") {
+      node.abundance = Math.max(0, node.abundance - RESOURCE_EXTRACT_RAJAS * severityMult);
+      const depleted = node.abundance <= 0;
+      if (depleted) node.alive = false;
+      if (success) {
+        net.rajas += BASE_DELTA * severityMult * diminishingFactor(character.gunaRatio.rajas);
+        resultText = `${character.name} extracts value from a resource` + (depleted ? ", exhausting it" : "");
+      } else {
+        const table = REDISTRIBUTION.resource_discovery.rajas;
+        const baseAmt = BASE_DELTA * severityMult;
+        net.rajas -= baseAmt * diminishingFactor(character.gunaRatio.rajas);
+        for (const g in table) net[g] += baseAmt * table[g];
+        resultText = `${character.name} overreaches trying to extract a resource` + (depleted ? ", exhausting it" : "");
+      }
+    } else {
+      if (success) {
+        net.tamas += BASE_DELTA * severityMult * diminishingFactor(character.gunaRatio.tamas);
+        resultText = `${character.name} leaves a resource untouched`;
+      } else {
+        let destroyed = false;
+        if (Math.random() < RESOURCE_TAMAS_DESTROY_CHANCE) { node.alive = false; node.abundance = 0; destroyed = true; }
+        const table = REDISTRIBUTION.resource_discovery.tamas;
+        const baseAmt = BASE_DELTA * severityMult;
+        net.tamas -= baseAmt * diminishingFactor(character.gunaRatio.tamas);
+        for (const g in table) net[g] += baseAmt * table[g];
+        resultText = destroyed ? `${character.name} destroys a resource out of envy` : `${character.name} lets an opportunity pass`;
+      }
+    }
+    character.gunaRatio = applyDeltas(character.gunaRatio, net);
+    this.pushEvent({ tick: this.tick, type: "resource", text: resultText, charId: character.id, x: node.x, y: node.y });
+  }
+
+  fireSituation(alive) {
+    const situation = weightedChoice(
+      ["resource_discovery", "conflict", "scarcity", "social_request", "stranger_arrival"],
+      [0.2, 0.15, 0.1, 0.45, 0.1]
+    );
+    if (situation === "scarcity") {
+      for (const c of alive) this.resolveOneShot("scarcity", c);
+      return;
+    }
+    if (situation === "conflict") {
+      if (alive.length < 2) return;
+      let best = null, bestVal = Infinity;
+      for (let i = 0; i < alive.length; i++) for (let j = i + 1; j < alive.length; j++) {
+        const a = alive[i], b = alive[j];
+        if (distance(a, b) > INTERACT_RADIUS) continue;
+        const sa = a.bonds[b.id] ? a.bonds[b.id].sentiment : 50;
+        const sb = b.bonds[a.id] ? b.bonds[a.id].sentiment : 50;
+        const val = Math.min(sa, sb);
+        if (val < bestVal) { bestVal = val; best = [a, b]; }
+      }
+      if (best) {
+        const r = this.resolveOneShot("conflict", best[0], best[1], { rajas: 1.3, tamas: 1.1 });
+        this.resolveOneShot("conflict", best[1], best[0], { rajas: 1.3, tamas: 1.1 });
+        const verb = { sattva: "tries to mediate with", rajas: "confronts", tamas: "avoids" }[r.response];
+        this.pushEvent({ tick: this.tick, type: "conflict", text: `${best[0].name} ${verb} ${best[1].name} (${r.success ? "resolved" : "unresolved"})`, charId: best[0].id, otherCharId: best[1].id, ax: best[0].x, ay: best[0].y, bx: best[1].x, by: best[1].y });
+      }
+      return;
+    }
+    if (situation === "social_request") {
+      if (alive.length < 2) return;
+      let best = null, bestVal = -Infinity;
+      for (let i = 0; i < alive.length; i++) for (let j = i + 1; j < alive.length; j++) {
+        const a = alive[i], b = alive[j];
+        if (distance(a, b) > INTERACT_RADIUS) continue;
+        const sa = a.bonds[b.id] ? a.bonds[b.id].sentiment : 0;
+        const sb = b.bonds[a.id] ? b.bonds[a.id].sentiment : 0;
+        const val = sa + sb;
+        if (val > bestVal) { bestVal = val; best = [a, b]; }
+      }
+      if (best) {
+        const r = this.resolveOneShot("social_request", best[0], best[1]);
+        const verb = { sattva: "helps", rajas: "strikes a deal with", tamas: "brushes off" }[r.response];
+        this.pushEvent({ tick: this.tick, type: "social", text: `${best[0].name} ${verb} ${best[1].name}`, charId: best[0].id, otherCharId: best[1].id, ax: best[0].x, ay: best[0].y, bx: best[1].x, by: best[1].y });
+      }
+      return;
+    }
+    if (situation === "stranger_arrival") {
+      let host = alive[0], bestFam = -Infinity;
+      for (const c of alive) {
+        const fam = Object.values(c.bonds).reduce((s, b) => s + b.familiarity, 0);
+        if (fam > bestFam) { bestFam = fam; host = c; }
+      }
+      const r = this.resolveOneShot("stranger_arrival", host);
+      const verb = { sattva: "welcomes", rajas: "sizes up", tamas: "ignores" }[r.response];
+      this.pushEvent({ tick: this.tick, type: "stranger", text: `${host.name} ${verb} a newcomer`, charId: host.id, x: host.x, y: host.y });
+      return;
+    }
+    if (situation === "resource_discovery") {
+      const eligible = alive.filter((c) => c.undertaking === null);
+      const c = choice(eligible.length ? eligible : alive);
+      this.resolveResourceDiscovery(c);
+      return;
+    }
+  }
+
+  step() {
+    this.tick += 1;
+    if (this.tick % SPAWN_OFFER_INTERVAL === 0) {
+      if (this.bankedSpawns < SPAWN_BANK_CAP) { this.bankedSpawns += 1; this.totalSpawnsOffered += 1; }
+    }
+    const alive = this.population.filter((c) => c.alive);
+    if (!alive.length) { this.updateWorldObjects(); return; }
+
+    for (const c of alive) {
+      // daytime: movement is now guided by the settler's own nature rather than
+      // a blind random walk -- this position is also what determines who's
+      // close enough to interact with, and what's within vision
+      const { sattva, rajas, tamas } = c.gunaRatio;
+      const dominant = c.dominant();
+
+      // Rajas ventures further and faster; Tamas barely moves at all
+      const magnitude = Math.max(6, MOVE_STEP * (0.35 + (rajas / 100) * 1.5 - (tamas / 100) * 0.55));
+
+      let dx = rand(-1, 1), dy = rand(-1, 1);
+      const baseNorm = Math.hypot(dx, dy) || 1;
+      dx /= baseNorm; dy /= baseNorm;
+
+      // the nearest thing worth engaging with in sight -- a resource node
+      // or another settler -- so movement actually closes the distance
+      // that lets a real interaction happen, instead of everyone
+      // wandering independently of what's actually around them
+      let nearestPOI = null, nearestPOIDist = Infinity;
+      for (const o of this.worldObjects) {
+        if (o.kind !== "RESOURCE" || !o.alive) continue;
+        const d = distance(o, c);
+        if (d <= VISION_RADIUS && d < nearestPOIDist) { nearestPOI = o; nearestPOIDist = d; }
+      }
+      for (const other of alive) {
+        if (other.id === c.id) continue;
+        const d = distance(other, c);
+        if (d <= VISION_RADIUS && d < nearestPOIDist) { nearestPOI = other; nearestPOIDist = d; }
+      }
+
+      if (dominant === "rajas") {
+        // opportunity and ambition -- close in on whatever's nearest (a
+        // resource to seize, a settler to compete or negotiate with);
+        // with nothing in sight, venture outward from home instead
+        if (nearestPOI) {
+          const tX = nearestPOI.x - c.x, tY = nearestPOI.y - c.y;
+          const tNorm = Math.hypot(tX, tY) || 1;
+          dx = dx * 0.25 + (tX / tNorm) * 0.75;
+          dy = dy * 0.25 + (tY / tNorm) * 0.75;
+        } else {
+          const awayX = c.x - c.home.x, awayY = c.y - c.home.y;
+          const awayNorm = Math.hypot(awayX, awayY) || 1;
+          dx = dx * 0.35 + (awayX / awayNorm) * 0.65;
+          dy = dy * 0.35 + (awayY / awayNorm) * 0.65;
+        }
+      } else if (dominant === "tamas") {
+        // resist venturing out -- pulled back toward home, inertia
+        const homeX = c.home.x - c.x, homeY = c.home.y - c.y;
+        const homeNorm = Math.hypot(homeX, homeY) || 1;
+        dx = dx * 0.3 + (homeX / homeNorm) * 0.7;
+        dy = dy * 0.3 + (homeY / homeNorm) * 0.7;
+      } else {
+        // sattva -- purposeful movement toward whatever needs tending: a
+        // resource to cultivate, or a nearby settler to help, mediate, or teach
+        if (nearestPOI) {
+          const tX = nearestPOI.x - c.x, tY = nearestPOI.y - c.y;
+          const tNorm = Math.hypot(tX, tY) || 1;
+          dx = dx * 0.3 + (tX / tNorm) * 0.7;
+          dy = dy * 0.3 + (tY / tNorm) * 0.7;
+        }
+      }
+
+      let nx = c.x + dx * magnitude;
+      let ny = c.y + dy * magnitude;
+
+      // Rajas settlers roam on a longer leash than the others, matching their drive to explore
+      const leash = WORK_RADIUS * (dominant === "rajas" ? 1.7 : 1.0);
+      if (Math.hypot(nx - c.home.x, ny - c.home.y) > leash) {
+        const angle = Math.atan2(c.home.y - ny, c.home.x - nx);
+        nx += Math.cos(angle) * magnitude * 0.6;
+        ny += Math.sin(angle) * magnitude * 0.6;
+      }
+      c.x = Math.min(Math.max(nx, 8), WORLD_W - 8);
+      c.y = Math.min(Math.max(ny, 8), WORLD_H - 8);
+      c.dayX = c.x; c.dayY = c.y;
+      this.applyLifeStageEffects(c);
+      this.progressUndertakings(c);
+      this.maybeStartUndertaking(c);
+      this.maybeDie(c);
+      this.maybeAwaken(c);
+      this.maybeTranscend(c);
+    }
+
+    const nSituations = Math.max(1, Math.round(SITUATION_BASE_RATE * alive.length ** SITUATION_SCALING_EXPONENT));
+    for (let i = 0; i < nSituations; i++) this.fireSituation(alive);
+
+    // nighttime: everyone returns home
+    for (const c of alive) {
+      if (!c.alive) continue;
+      c.x = c.home.x; c.y = c.home.y;
+    }
+
+    this.updateWorldObjects();
+
+    for (const c of alive) {
+      const bondSnapshot = Object.entries(c.bonds);
+      for (const [otherId, bond] of bondSnapshot) {
+        if (bond.bondType === "PAIR" && Number(otherId) > c.id) {
+          const other = this.get(Number(otherId));
+          if (other && other.alive && Math.random() < 0.035) {
+            if (c.lifeStage(this.tick) === "PRIME" && other.lifeStage(this.tick) === "PRIME") this.spawnChild(c, other);
+          }
+        }
+      }
+    }
+    for (const c of alive) c.record(this.tick);
+    if (this.eventLog.length > 2000) this.eventLog = this.eventLog.slice(-1000);
+  }
+}
+
+function weightedChoice(items, weights) {
+  const total = weights.reduce((s, w) => s + w, 0);
+  let r = rand(0, total);
+  for (let i = 0; i < items.length; i++) {
+    r -= weights[i];
+    if (r <= 0) return items[i];
+  }
+  return items[items.length - 1];
+}
+
+if (typeof module !== "undefined") module.exports = { World, Character, WorldObject, GUNAS };
+
+// ---------------- World setup ----------------
+const DAY_PHASE_FRACTION = 75000 / 120000;  // keep the original 5:3 day/night split
+const SPEED_OPTIONS = [1, 2, 4, 8];          // cycles on click; 1x day = 24s (still 5x faster than the original 2-minute pace)
+const BASE_DAY_LENGTH_MS = 24000;
+let speedIndex = 0;
+let DAY_LENGTH_MS = BASE_DAY_LENGTH_MS / SPEED_OPTIONS[speedIndex];
+let DAY_PHASE_MS = DAY_LENGTH_MS * DAY_PHASE_FRACTION;
+let MOVE_TRANSITION_MS = Math.max(400, DAY_LENGTH_MS * 0.8);  // glide fills most of the day now, instead of a brief hop followed by a long stationary pause
+const world = new World(4);
+let selectedCharId = null;
+let lastSeq = 0;
+let toastQueue = [];
+let toastActive = [];
+const TOAST_TYPES = new Set(["birth", "death", "bond", "awaken", "transcend"]);
+const REC_ICON = {
+  birth: { bg: "var(--sattva)", fg: "var(--sattva-fg)", icon: "ti-plus" },
+  death: { bg: "var(--tamas-bg)", fg: "var(--text)", icon: "ti-x" },
+  bond: { bg: "var(--rajas)", fg: "var(--rajas-fg)", icon: "ti-heart" },
+  awaken: { bg: "var(--accent)", fg: "var(--accent-fg)", icon: "ti-star" },
+  transcend: { bg: "var(--accent)", fg: "var(--accent-fg)", icon: "ti-star" },
+  build: { bg: "var(--cream)", fg: "var(--cream-fg)", icon: "ti-home" },
+  collapse: { bg: "var(--tamas-bg)", fg: "var(--text)", icon: "ti-x" },
+  mentorship: { bg: "var(--accent)", fg: "var(--accent-fg)", icon: "ti-user" },
+  immigrant: { bg: "var(--sattva)", fg: "var(--sattva-fg)", icon: "ti-plus" },
+  conflict: { bg: "var(--rajas)", fg: "var(--rajas-fg)", icon: "ti-swords" },
+  social: { bg: "var(--sattva)", fg: "var(--sattva-fg)", icon: "ti-message-circle" },
+  resource: { bg: "var(--cream)", fg: "var(--cream-fg)", icon: "ti-leaf" },
+  stranger: { bg: "var(--accent)", fg: "var(--accent-fg)", icon: "ti-door-enter" },
+};
+
+function hashPos(id, w, h) {
+  const seed = (id * 9301 + 49297) % 233280;
+  const rx = seed / 233280;
+  const seed2 = (id * 233280 + 9301) % 49297;
+  const ry = seed2 / 49297;
+  return { x: 10 + rx * (w - 30), y: 10 + ry * (h - 30) };
+}
+
+function dominantColor(c) {
+  const d = c.dominant();
+  return d === "sattva" ? "var(--sattva-line)" : d === "rajas" ? "var(--rajas)" : "var(--tamas)";
+}
+
+function calendar(tick) {
+  const day = tick;
+  const seasons = ["Spring", "Summer", "Autumn", "Winter"];
+  const dayInYear = day % 80;
+  const season = seasons[Math.floor(dayInYear / 20)];
+  const year = Math.floor(day / 80) + 1;
+  return { day, season, year };
+}
+
+// ---------------- Rendering ----------------
+const dotEls = new Map();   // charId -> element
+
+function ensureDot(c) {
+  let el = dotEls.get(c.id);
+  if (el) return el;
+  el = document.createElement("button");
+  el.className = "dot";
+  el.setAttribute("aria-label", c.name);
+  el.style.setProperty("--idle-offset", (Math.random() * 3.6).toFixed(2));
+  el.addEventListener("click", () => openPanel(c.id));
+  document.getElementById("worldview").appendChild(el);
+  dotEls.set(c.id, el);
+  el.style.transition = "none";
+  el.style.left = c.x + "px"; el.style.top = c.y + "px";
+  el.style.opacity = "0";
+  void el.offsetHeight;
+  el.style.transition = "left " + MOVE_TRANSITION_MS + "ms ease-in-out, top " + MOVE_TRANSITION_MS + "ms ease-in-out, opacity 0.4s ease";
+  el.style.opacity = "1";
+  return el;
+}
+
+function spawnSpark(kind, x, y) {
+  const layer = document.getElementById("effectlayer");
+  if (!layer) return;
+  const el = document.createElement("div");
+  el.className = "spark spark-" + kind;
+  el.style.left = x + "px";
+  el.style.top = y + "px";
+  layer.appendChild(el);
+  setTimeout(() => el.remove(), 850);
+}
+
+function bumpDot(charId) {
+  const el = dotEls.get(charId);
+  if (!el) return;
+  el.classList.remove("bump");
+  void el.offsetWidth;
+  el.classList.add("bump");
+  setTimeout(() => el.classList.remove("bump"), 550);
+}
+
+// visible, in-world feedback for a resolved situation -- a colored spark
+// where it happened, plus a quick pop on whoever was involved, so the
+// player can actually watch interactions occur instead of just reading
+// about them in the ticker or Records drawer
+function playInteractionEffect(evt) {
+  if (evt.type === "conflict" || evt.type === "social") {
+    const mx = (evt.ax + evt.bx) / 2, my = (evt.ay + evt.by) / 2;
+    spawnSpark(evt.type, mx, my);
+    bumpDot(evt.charId);
+    if (evt.otherCharId != null) bumpDot(evt.otherCharId);
+  } else if (evt.type === "resource" || evt.type === "stranger") {
+    spawnSpark(evt.type, evt.x, evt.y);
+    bumpDot(evt.charId);
+  }
+}
+
+function renderWorld(phase) {
+  const view = document.getElementById("worldview");
+  const w = view.clientWidth || 640, h = view.clientHeight || 400;
+
+  let objLayer = document.getElementById("objlayer");
+  if (!objLayer) {
+    objLayer = document.createElement("div");
+    objLayer.id = "objlayer";
+    objLayer.style.cssText = "position:absolute; inset:0; pointer-events:none;";
+    view.insertBefore(objLayer, view.firstChild);
+  }
+  if (phase !== "night") {
+    // world objects don't move, so only the day-phase call (the first
+    // render of the tick) needs to rebuild this layer
+    objLayer.innerHTML = "";
+    for (const o of world.worldObjects) {
+      if (!o.alive) continue;
+      if (o.kind === "BUILD") {
+        const el = document.createElement("div");
+        el.className = "obj-icon";
+        el.style.left = o.x + "px"; el.style.top = o.y + "px";
+        el.style.background = o.flavor === "sattva" ? "var(--sattva)" : "var(--rajas)";
+        el.title = o.objectType + " (" + Math.round(o.condition) + "%)";
+        el.innerHTML = '<i class="ti ti-home" style="font-size:9px;"></i>';
+        objLayer.appendChild(el);
+      } else if (o.kind === "RESOURCE") {
+        const el = document.createElement("div");
+        el.className = "obj-icon";
+        el.style.left = o.x + "px"; el.style.top = o.y + "px";
+        el.style.background = "var(--cream)";
+        el.style.borderRadius = "50%";
+        el.title = "resource node (" + Math.round(o.abundance) + "%)";
+        objLayer.appendChild(el);
+      } else if (o.kind === "MEMORIAL") {
+        const el = document.createElement("div");
+        el.className = "obj-icon";
+        el.style.left = o.x + "px"; el.style.top = o.y + "px";
+        el.style.background = "transparent";
+        el.style.color = "var(--text-muted)";
+        el.innerHTML = '<i class="ti ti-plant-2" style="font-size:12px;"></i>';
+        el.title = o.description;
+        objLayer.appendChild(el);
+      }
+    }
+  }
+
+  const aliveIds = new Set();
+  for (const c of world.population) {
+    if (!c.alive) continue;
+    aliveIds.add(c.id);
+    const el = ensureDot(c);
+    const px = phase === "night" ? c.x : c.dayX;
+    const py = phase === "night" ? c.y : c.dayY;
+    el.style.left = px + "px";
+    el.style.top = py + "px";
+    el.style.background = dominantColor(c);
+    el.style.boxShadow = c.awakened ? "0 0 0 2px var(--accent)" : "none";
+  }
+  for (const [id, el] of dotEls) {
+    if (!aliveIds.has(id)) {
+      el.style.opacity = "0";
+      setTimeout(() => el.remove(), 500);
+      dotEls.delete(id);
+    }
+  }
+}
+
+function renderTopStats() {
+  const { day, season, year } = calendar(world.tick);
+  document.getElementById("daylabel").textContent = "Day " + day;
+  document.getElementById("seasonlabel").textContent = season;
+  document.getElementById("yearlabel").textContent = "Year " + year;
+  document.getElementById("stat-pop").textContent = world.population.filter(c => c.alive).length;
+  document.getElementById("stat-houses").textContent = new Set(world.population.filter(c=>c.alive).map(c=>c.houseId)).size;
+  document.getElementById("stat-res").textContent = world.worldObjects.filter(o => o.kind === "RESOURCE" && o.alive).length;
+  document.getElementById("stat-spawns").textContent = world.bankedSpawns;
+
+  const immBtn = document.getElementById("btn-immigrant");
+  const immBadge = document.getElementById("immigrant-badge");
+  immBtn.classList.toggle("disabled", world.bankedSpawns <= 0);
+  immBadge.style.display = world.bankedSpawns > 0 ? "block" : "none";
+  immBadge.textContent = world.bankedSpawns;
+}
+
+function openPanel(charId) {
+  const c = world.get(charId);
+  if (!c) return;
+  selectedCharId = charId;
+  document.getElementById("pname").textContent = c.name;
+  document.getElementById("pstage").textContent = (c.alive ? c.lifeStage(world.tick) : "deceased") + " · House " + world.houseNames[c.houseId];
+  document.getElementById("pinit").textContent = c.name.slice(0, 2).toUpperCase();
+  document.getElementById("bar-s").style.width = Math.round(c.gunaRatio.sattva) + "%";
+  document.getElementById("bar-r").style.width = Math.round(c.gunaRatio.rajas) + "%";
+  document.getElementById("bar-t").style.width = Math.round(c.gunaRatio.tamas) + "%";
+  document.getElementById("val-s").textContent = Math.round(c.gunaRatio.sattva);
+  document.getElementById("val-r").textContent = Math.round(c.gunaRatio.rajas);
+  document.getElementById("val-t").textContent = Math.round(c.gunaRatio.tamas);
+
+  const awakenEl = document.getElementById("pawaken");
+  if (c.awakened) { awakenEl.style.display = "block"; awakenEl.textContent = "Awakened · " + c.awakenedGoal; }
+  else awakenEl.style.display = "none";
+
+  const spark = document.getElementById("spark");
+  const hist = c.history.slice(-40);
+  if (hist.length > 1) {
+    const w = 200, h = 50;
+    const step = w / (hist.length - 1);
+    const lines = { sattva: "var(--sattva-line)", rajas: "var(--rajas)", tamas: "var(--tamas)" };
+    let svg = "";
+    for (const g of GUNAS) {
+      const pts = hist.map((h2, i) => (i*step).toFixed(1) + "," + (h - (h2[1][g]/100)*h).toFixed(1)).join(" ");
+      svg += '<polyline points="'+pts+'" fill="none" stroke="'+lines[g]+'" stroke-width="2"/>';
+    }
+    spark.innerHTML = svg;
+  } else spark.innerHTML = "";
+
+  const bondsEl = document.getElementById("pbonds");
+  bondsEl.innerHTML = "";
+  const bondEntries = Object.entries(c.bonds).filter(([,b]) => b.bondType !== "NONE");
+  if (!bondEntries.length) bondsEl.innerHTML = '<p style="color:var(--text-muted); margin:0;">none yet</p>';
+  for (const [otherId, b] of bondEntries.slice(0,5)) {
+    const other = world.get(Number(otherId));
+    if (!other) continue;
+    const p = document.createElement("p");
+    p.style.margin = "0 0 3px";
+    p.textContent = b.bondType.charAt(0) + b.bondType.slice(1).toLowerCase() + " · " + other.name;
+    bondsEl.appendChild(p);
+  }
+
+  const buildsEl = document.getElementById("pbuilds");
+  buildsEl.innerHTML = "";
+  const builds = c.builds.map(id => world.worldObjects.find(o => o.id === id)).filter(o => o && o.alive);
+  if (!builds.length) buildsEl.innerHTML = '<p style="color:var(--text-muted); margin:0;">none yet</p>';
+  for (const b of builds) {
+    const span = document.createElement("span");
+    span.style.cssText = "display:inline-block; font-size:11px; padding:3px 8px; border-radius:6px; background:var(--cream); color:var(--cream-fg); margin:0 4px 4px 0;";
+    span.textContent = b.objectType + " · " + Math.round(b.condition) + "%";
+    buildsEl.appendChild(span);
+  }
+
+  const logEl = document.getElementById("plog");
+  logEl.innerHTML = "";
+  for (const entry of c.log.slice(-5).reverse()) {
+    const p = document.createElement("p");
+    p.style.margin = "0 0 4px";
+    p.textContent = "t" + entry.tick + " · " + entry.text;
+    logEl.appendChild(p);
+  }
+
+  document.getElementById("panel").style.transform = "translateX(0)";
+}
+document.getElementById("closepanel").addEventListener("click", () => {
+  document.getElementById("panel").style.transform = "translateX(100%)";
+  selectedCharId = null;
+});
+
+// ---------------- List drawer ----------------
+let listFilter = "all", listQuery = "";
+function renderList() {
+  const container = document.getElementById("listrows");
+  container.innerHTML = "";
+  const filtered = world.population.filter(c => {
+    if (!c.alive) return false;
+    if (!c.name.toLowerCase().includes(listQuery.toLowerCase())) return false;
+    if (listFilter === "all") return true;
+    if (listFilter === "awakened") return c.awakened;
+    return c.lifeStage(world.tick) === listFilter;
+  });
+  if (!filtered.length) { container.innerHTML = '<p style="font-size:12px; color:var(--text-muted); padding:16px; text-align:center;">No settlers match</p>'; return; }
+  for (const c of filtered) {
+    const row = document.createElement("button");
+    row.className = "row-item";
+    row.innerHTML = '<div style="width:8px;height:8px;border-radius:50%;background:'+dominantColor(c)+';flex-shrink:0;"></div>'+
+      '<div style="min-width:0;flex:1;"><p style="font-size:12px;font-weight:500;margin:0;color:var(--text);">'+c.name+(c.awakened?' <i class="ti ti-star" style="font-size:10px;color:var(--text-secondary);"></i>':'')+'</p>'+
+      '<p style="font-size:11px;margin:0;color:var(--text-secondary);">House '+world.houseNames[c.houseId]+' · '+c.lifeStage(world.tick)+'</p></div>';
+    row.addEventListener("click", () => openPanel(c.id));
+    container.appendChild(row);
+  }
+}
+document.getElementById("search").addEventListener("input", e => { listQuery = e.target.value; renderList(); });
+document.querySelectorAll(".lfilt").forEach(btn => btn.addEventListener("click", () => {
+  document.querySelectorAll(".lfilt").forEach(b => b.classList.remove("active"));
+  btn.classList.add("active");
+  listFilter = btn.dataset.f;
+  renderList();
+}));
+
+// ---------------- Records drawer ----------------
+let recFilter = "all";
+function renderRecords() {
+  const container = document.getElementById("recordrows");
+  container.innerHTML = "";
+  const filtered = world.eventLog.filter(r => recFilter === "all" || r.type === recFilter).slice(-60).reverse();
+  for (const r of filtered) {
+    const k = REC_ICON[r.type] || REC_ICON.build;
+    const row = document.createElement("div");
+    row.style.cssText = "display:flex; align-items:center; gap:8px; padding:8px 12px; border-bottom:0.5px solid #F5F5F2; cursor:" + (r.charId!=null ? "pointer" : "default") + ";";
+    row.innerHTML = '<div style="width:22px;height:22px;border-radius:50%;background:'+k.bg+';display:flex;align-items:center;justify-content:center;flex-shrink:0;"><i class="ti '+k.icon+'" style="font-size:12px;color:'+k.fg+';"></i></div>'+
+      '<div style="min-width:0;flex:1;"><p style="font-size:12px;margin:0;color:var(--text);">'+r.text+'</p><p style="font-size:10px;margin:0;color:var(--text-muted);">t'+r.tick+'</p></div>';
+    if (r.charId != null) row.addEventListener("click", () => openPanel(r.charId));
+    container.appendChild(row);
+  }
+}
+document.querySelectorAll(".rfilt").forEach(btn => btn.addEventListener("click", () => {
+  document.querySelectorAll(".rfilt").forEach(b => b.classList.remove("active"));
+  btn.classList.add("active");
+  recFilter = btn.dataset.f;
+  renderRecords();
+}));
+
+// ---------------- Drawer toggle ----------------
+function openDrawer(which) {
+  const drawer = document.getElementById("drawer");
+  const isOpenSame = drawer.style.transform === "translateX(0px)" &&
+    document.getElementById(which === "list" ? "listcontent" : "recordscontent").style.display === "flex";
+  document.getElementById("listcontent").style.display = which === "list" && !isOpenSame ? "flex" : "none";
+  document.getElementById("recordscontent").style.display = which === "records" && !isOpenSame ? "flex" : "none";
+  drawer.style.transform = isOpenSame ? "translateX(-100%)" : "translateX(0)";
+  document.getElementById("btn-list").classList.toggle("active", which === "list" && !isOpenSame);
+  document.getElementById("btn-records").classList.toggle("active", which === "records" && !isOpenSame);
+  if (which === "list") renderList(); else renderRecords();
+}
+document.getElementById("btn-list").addEventListener("click", () => openDrawer("list"));
+document.getElementById("btn-records").addEventListener("click", () => openDrawer("records"));
+
+// ---------------- Toolbar actions (seed events) ----------------
+document.getElementById("btn-resource").addEventListener("click", () => {
+  world.spawnResourceNode();
+  flashTicker("A new resource node appears");
+});
+document.getElementById("btn-teacher").addEventListener("click", () => {
+  const alive = world.population.filter(c => c.alive);
+  if (!alive.length) return;
+  const c = alive[Math.floor(Math.random() * alive.length)];
+  c.gunaRatio = applyDeltas(c.gunaRatio, { sattva: 6, rajas: 0, tamas: 0 });
+  flashTicker("A teacher visits " + c.name);
+});
+document.getElementById("btn-crisis").addEventListener("click", () => {
+  const alive = world.population.filter(c => c.alive);
+  for (const c of alive) world.resolveOneShot("scarcity", c);
+  flashTicker("A crisis strikes the settlement");
+});
+document.getElementById("btn-immigrant").addEventListener("click", () => {
+  const c = world.spawnBankedSettler();
+  if (!c) { flashTicker("No newcomers are ready to arrive yet"); return; }
+  flashTicker(`A new settler, ${c.name}, arrives`);
+  renderTopStats();
+  renderWorld();
+});
+
+// ---------------- Ticker ----------------
+let tickerTimer = null;
+function flashTicker(text) {
+  const el = document.getElementById("ticker");
+  el.style.opacity = 0;
+  setTimeout(() => { el.textContent = text; el.style.opacity = 1; }, 300);
+}
+
+// ---------------- Toasts (card stack) ----------------
+const DUR = "0.85s", REFLOW_DELAY = 700;
+let activeToasts = [];
+function reflowToasts() {
+  activeToasts.forEach((el, i) => {
+    const depth = activeToasts.length - 1 - i;
+    el.style.transition = "transform " + DUR + " var(--ease), opacity " + DUR + " var(--ease)";
+    el.style.transform = "translateY(" + (depth*7) + "px) scale(" + (1 - depth*0.05) + ")";
+    el.style.opacity = depth === 0 ? "1" : (0.85 - depth*0.15);
+    el.style.zIndex = 100 - depth;
+  });
+}
+function fireToast(evt) {
+  const k = REC_ICON[evt.type] || REC_ICON.build;
+  const stack = document.getElementById("toaststack");
+  const el = document.createElement("div");
+  el.className = "toast";
+  el.style.transform = "translateY(-28px) scale(0.94)";
+  el.style.opacity = "0";
+  el.style.transition = "none";
+  el.innerHTML = '<div style="width:30px;height:30px;border-radius:50%;background:'+k.bg+';display:flex;align-items:center;justify-content:center;flex-shrink:0;"><i class="ti '+k.icon+'" style="font-size:16px;color:'+k.fg+';"></i></div>'+
+    '<div style="min-width:0;"><p style="font-size:13px;font-weight:500;margin:0;color:var(--text);">'+evt.text+'</p>'+
+    '<p style="font-size:11px;margin:0;color:var(--text-secondary);">t'+evt.tick+'</p></div>'+
+    (evt.charId != null ? '<button aria-label="See" style="flex-shrink:0;background:var(--accent);border:none;color:var(--accent-fg);font-size:11px;padding:4px 10px;height:auto;font-weight:500;">See</button>' : '');
+  stack.appendChild(el);
+  activeToasts.push(el);
+  void el.offsetHeight;
+  el.style.transition = "transform " + DUR + " var(--ease), opacity " + DUR + " var(--ease)";
+  reflowToasts();
+  let dismissed = false;
+  const dismiss = () => {
+    if (dismissed) return;
+    dismissed = true;
+    el.style.transform = el.style.transform + " translateX(24px)";
+    el.style.opacity = "0";
+    activeToasts = activeToasts.filter(x => x !== el);
+    setTimeout(reflowToasts, REFLOW_DELAY);
+    setTimeout(() => el.remove(), 850);
+  };
+  const seeBtn = el.querySelector("button");
+  if (seeBtn) seeBtn.addEventListener("click", () => { dismiss(); openPanel(evt.charId); });
+  setTimeout(dismiss, 4200);
+}
+function processToastQueue() {
+  if (toastQueue.length === 0) return;
+  fireToast(toastQueue.shift());
+  setTimeout(processToastQueue, 1300);
+}
+
+// ---------------- Main tick loop (session-linked) ----------------
+let dayNightTimer = null;
+function runDayNightIndicator() {
+  const fill = document.getElementById("daynight-fill");
+  const icon = document.getElementById("daynight-icon");
+  clearTimeout(dayNightTimer);
+  fill.style.transition = "none";
+  fill.style.width = "0%";
+  fill.classList.remove("night-half");
+  icon.className = "ti ti-sun";
+  void fill.offsetHeight;
+  fill.style.transition = "width " + DAY_LENGTH_MS + "ms linear";
+  fill.style.width = "100%";
+  dayNightTimer = setTimeout(() => {
+    fill.classList.add("night-half");
+    icon.className = "ti ti-moon night";
+  }, DAY_PHASE_MS);
+}
+
+let nightRenderTimer = null;
+function tickWorld() {
+  try {
+    world.step();
+    const newEvents = world.eventLog.filter((e) => e.seq > lastSeq);
+    if (newEvents.length) lastSeq = newEvents[newEvents.length - 1].seq;
+    for (const evt of newEvents) {
+      playInteractionEffect(evt);
+    }
+    for (const evt of newEvents) {
+      if (TOAST_TYPES.has(evt.type)) toastQueue.push(evt);
+    }
+    if (toastQueue.length && activeToasts.length === 0) processToastQueue();
+    if (newEvents.length) flashTicker(newEvents[newEvents.length - 1].text);
+
+    renderWorld("day");
+    renderTopStats();
+    runDayNightIndicator();
+    clearTimeout(nightRenderTimer);
+    nightRenderTimer = setTimeout(() => renderWorld("night"), DAY_PHASE_MS);
+    if (document.getElementById("listcontent").style.display === "flex") renderList();
+    if (document.getElementById("recordscontent").style.display === "flex") renderRecords();
+    if (selectedCharId != null) {
+      const c = world.get(selectedCharId);
+      if (c) openPanel(selectedCharId);
+    }
+  } catch (err) {
+    console.error("Tick " + world.tick + " failed, will retry next day:", err);
+  }
+}
+
+let tickTimer = null;
+function applySpeed() {
+  DAY_LENGTH_MS = BASE_DAY_LENGTH_MS / SPEED_OPTIONS[speedIndex];
+  DAY_PHASE_MS = DAY_LENGTH_MS * DAY_PHASE_FRACTION;
+  MOVE_TRANSITION_MS = Math.max(400, DAY_LENGTH_MS * 0.8);
+  document.getElementById("speedbtn").textContent = SPEED_OPTIONS[speedIndex] + "x";
+  for (const el of dotEls.values()) {
+    el.style.transition = "left " + MOVE_TRANSITION_MS + "ms ease-in-out, top " + MOVE_TRANSITION_MS + "ms ease-in-out, opacity 0.4s ease";
+  }
+  if (tickTimer) clearInterval(tickTimer);
+  tickTimer = setInterval(tickWorld, DAY_LENGTH_MS);
+  clearTimeout(nightRenderTimer);
+  runDayNightIndicator();
+}
+document.getElementById("speedbtn").addEventListener("click", () => {
+  speedIndex = (speedIndex + 1) % SPEED_OPTIONS.length;
+  applySpeed();
+});
+
+renderWorld();
+renderTopStats();
+tickWorld();
+applySpeed();
+</script>
+</body>
+</html>
